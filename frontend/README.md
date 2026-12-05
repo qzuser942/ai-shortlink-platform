@@ -1,0 +1,80 @@
+# AI ShortLink Platform · 前端
+
+Vue 3 + TypeScript + Vite 实现的控制台，覆盖 SAD 16 定义的全部页面能力。
+
+## 1. 技术选型
+
+| 项 | 选择 | 说明 |
+| --- | --- | --- |
+| 框架 | Vue 3.5（`<script setup>`） | Composition API |
+| 构建 | Vite 6 | 开发态代理 `/api` 到 Gateway |
+| 语言 | TypeScript 5.7 | `npm run type-check` 无错误 |
+| 路由 | vue-router 4 | history 模式，Nginx 做 SPA 回退 |
+| 状态 | Pinia 2 | 仅 auth store，业务状态留在页面 |
+| 请求 | axios | 统一解包 `success/code/message/data`，401 自动跳登录 |
+| 样式 | 原生 CSS + 设计变量 | 无 UI 组件库依赖，包体小 |
+
+## 2. 目录结构
+
+```
+frontend/
+├── index.html
+├── vite.config.ts            # 开发代理：/api → VITE_GATEWAY_URL(默认 8080)
+├── tsconfig.json
+└── src/
+    ├── main.ts / App.vue
+    ├── router/index.ts       # 路由与登录/管理员守卫
+    ├── stores/auth.ts        # Token 持久化、登录、注销、Profile
+    ├── api/http.ts           # 拦截器 + 统一解包 + ApiError
+    ├── api/index.ts          # 按域划分的接口（auth/link/tag/analytics/ai/admin）
+    ├── types.ts              # 与 OpenAPI 对齐的 DTO
+    ├── layouts/AppLayout.vue # 侧边导航 + 顶栏
+    ├── components/           # StatCard / TrendChart / ModalDialog
+    ├── views/
+    │   ├── LoginView.vue
+    │   ├── RegisterView.vue
+    │   ├── DashboardView.vue # PV/UV/趋势/来源/设备
+    │   ├── LinksView.vue     # 列表、创建（幂等键）、编辑（乐观锁）、启停、删除
+    │   ├── AiChatView.vue    # 会话列表 + 对话
+    │   ├── ReportsView.vue   # 报告生成与查看
+    │   └── AdminView.vue     # 用户 / 角色权限 / 审计聚合
+    ├── utils/date.ts
+    └── styles/main.css
+```
+
+## 3. 本地开发
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:5173，/api 代理到 http://127.0.0.1:8080
+npm run type-check   # vue-tsc 严格类型检查
+npm run build        # 产物 dist/
+npm run preview      # 预览构建产物
+```
+
+前置：后端 Gateway 已启动（`scripts/start.sh` 或 IDE 内跑 6 个服务）。
+
+## 4. 部署
+
+`docker compose up -d` 会通过 `deploy/Dockerfile.frontend` 多阶段构建，产物由 Nginx 托管：
+
+- `http://<host>/` → 前端 SPA（history 回退到 `index.html`）
+- `http://<host>/api/...` → 反代 Gateway
+- 跳转域名（`s.aislp.local`）仍直连 redirect-service，不经过前端
+
+## 5. 环境变量
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `VITE_API_BASE` | `/api/v1` | 构建期注入的 API 前缀；同源部署保持默认 |
+| `VITE_GATEWAY_URL` | `http://127.0.0.1:8080` | 仅开发代理使用 |
+
+> 前端不持有任何密钥；Token 存在 `localStorage`，401 时自动清理并跳转登录。
+
+## 6. 与后端的契约对齐
+
+- 响应体按 API 3.2 解包；`success=false` 统一抛 `ApiError(code, message)`，页面只处理一种异常。
+- 创建短链接必带 `Idempotency-Key`（每次 UUID）。
+- 编辑短链接必带 `version`（来自详情接口），冲突时提示刷新。
+- 管理后台的审计查询会展示 `partial` 与 `failedServices`（部分域降级）。
