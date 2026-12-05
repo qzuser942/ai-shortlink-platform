@@ -139,6 +139,8 @@
 | `app.ai.suggestion-ttl-minutes` | 30 | ai | 建议超时转 `EXPIRED` |
 | `app.ai.max-context-messages` | 20 | ai | 上下文窗口 |
 | `app.ai.tool-whitelist` | 8 个工具名 | ai | 与 SAD 8.4 / TD 11.1 一致，新增工具须同步文档 |
+| `app.ai.price-per-1k-input` | 0.00015 | ai | 输入 Token 单价（USD/1K），用于 `ai_token_usage.estimated_cost` |
+| `app.ai.price-per-1k-output` | 0.0006 | ai | 输出 Token 单价（USD/1K），换供应商时同步调整 |
 
 ## 10. 数据保留
 
