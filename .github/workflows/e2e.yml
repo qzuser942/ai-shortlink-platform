@@ -1,0 +1,68 @@
+# AI ShortLink Platform · 全栈端到端（手动触发）
+# 在 GitHub Runner 上用 docker compose 起 MySQL/Redis/RabbitMQ/Nacos + 6 个服务 + 前端 Nginx，
+# 然后跑 scripts/smoke-test.sh。耗时约 10–15 分钟，仅 workflow_dispatch 触发，不阻塞日常 PR。
+name: e2e
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: "冒烟范围（full=全部 8 步）"
+        required: false
+        default: full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+env:
+  MYSQL_ROOT_PASSWORD: ci-root-${{ github.run_id }}
+  MYSQL_APP_PASSWORD: ci-app-${{ github.run_id }}
+  RABBITMQ_USER: guest
+  RABBITMQ_PASSWORD: ci-rabbit-${{ github.run_id }}
+  JWT_SECRET: ci-jwt-secret-at-least-32-bytes-long-${{ github.run_id }}
+  SERVICE_TOKEN: ci-service-token-${{ github.run_id }}
+  VISITOR_HMAC_SECRET: ci-visitor-${{ github.run_id }}
+  IP_HMAC_SECRET: ci-ip-${{ github.run_id }}
+  AI_API_KEY: sk-dummy
+  NGINX_HOST_PORT: "80"
+
+jobs:
+  compose-e2e:
+    name: Compose 全栈冒烟
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 构建并启动全栈
+        run: docker compose -f deploy/docker-compose.yml up -d --build
+
+      - name: 等待入口就绪
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost/api/v1/auth/login \
+              -H 'Content-Type: application/json' -H 'Host: api.aislp.local' -d '{}' || true)
+            if [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ]; then
+              echo "entry ready (login probe http=$code)"; exit 0
+            fi
+            echo "waiting... http=$code"; sleep 5
+          done
+          docker compose -f deploy/docker-compose.yml ps
+          exit 1
+
+      - name: 冒烟（注册→登录→建链→幂等→跳转→404→统计→审计权限）
+        run: scripts/smoke-test.sh http://localhost http://localhost
+
+      - name: 失败时导出日志
+        if: failure()
+        run: |
+          docker compose -f deploy/docker-compose.yml ps
+          docker compose -f deploy/docker-compose.yml logs --tail=200
+
+      - name: 清理
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml down -v
