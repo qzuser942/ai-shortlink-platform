@@ -151,16 +151,28 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 | analytics-service | 事件幂等消费、PV/UV/来源/设备聚合、7 个统计端点、3 个内部端点 | `VisitEventConsumer`、`AnalyticsQueryService` |
 | ai-service | 会话 CRUD、对话（同步 + SSE 流式）、创建建议、确认创建、统计问答、运营报告 | `AiService`、`AiRepository`、2 个 Controller |
 
-### 7.2 尚未实现的契约点（不影响编译与启动，影响端到端验收）
+### 7.2 契约缺口补齐（本轮已闭环）
 
-| 缺口 | 说明 | 建议归属 |
+| 缺口 | 实现 | 关键类 / 位置 |
 | --- | --- | --- |
-| 网关审计聚合 `GET /api/v1/admin/audit-logs` | 契约与 SAD 4.1.4 已定义，Gateway 尚未实现扇出控制器 | 下一迭代（约 0.5 天） |
-| 网关限流 | 配置项齐备（`app.rate-limit.*`），未接 Redis 令牌桶过滤器 | 下一迭代 |
-| RBAC 管理端 | `/admin/users`、`/roles`、`/permissions` 未实现（角色/权限表与初始化数据已就绪） | 下一迭代 |
-| 审计落库 | `sys_audit_log`、`sl_link_audit_log` 未写入；link 内部审计接口返回空页 | 下一迭代 |
-| Token 用量与费用 | `ai_token_usage` 未写入（报告与对话可正常使用） | 下一迭代 |
-| 全链路幂等 | 仅短链创建、AI 确认创建有幂等键；启停/改密等未覆盖 | 按需 |
+| 网关审计聚合 | `GET /api/v1/admin/audit-logs` 并发扇出 User/Link/AI 三域，归并排序 + 内存分页，单域失败返回 `partial=true` 与 `failedServices` | `AuditAggregationController`、`WebClientConfig` |
+| 网关限流 | Redis 秒级计数，超限返回 429 `RATE_LIMITED`；Redis 不可用时 fail-open | `RateLimitGlobalFilter` |
+| RBAC 管理端 | `/admin/users`（分页/详情/启停/分配角色）、`/roles`（增删改）、`/permissions`、`/roles/{id}/permissions` | `RbacAdminService`、`AdminUserController`、`RbacAdminController` |
+| 审计落库 | `sys_audit_log` 记录注册/登录/注销/状态变更；`sl_link_audit_log` 记录建链/更新/删除/启停；两域内部审计查询均返回真实分页 | `AuditLogService`、`LinkAuditService` |
+| Token 用量与费用 | `ai_token_usage` 记录 prompt/completion/total 与 `estimated_cost`（单价可配），失败不阻断对话 | `AiService#recordUsage`、`AiRepository#insertTokenUsage` |
+
+> 剩余"按需"项：启停/改密等接口的幂等键覆盖，以及审计聚合的深分页压测。
+
+### 7.3 自动化测试（第一批，22 例全绿）
+
+| 用例组 | 覆盖 | 测试类 |
+| --- | --- | --- |
+| TC-001~003 | 注册（BCrypt、默认角色、重名）、登录（成功/密码错/禁用）、刷新轮换与撤销 | `AuthServiceTest`（7） |
+| TC-008~012 | 建链（7 位短码 + Outbox + 审计）、自定义短码占用、保留字、乐观锁必填/冲突、删除、封禁状态机 | `LinkAppServiceTest`（7） |
+| TC-013~015 | 302 跳转、404/410/503 + `X-Error-Code`、短码格式非法 | `RedirectControllerTest`（5） |
+| TC-019~021 | 事件幂等、UV 去重、UTC+08:00 跨日归集 | `VisitEventConsumerTest`（3） |
+
+运行：`mvn -B test` → `Tests run: 22, Failures: 0, Errors: 0`。
 
 > 设计文档与契约均未修改，缺口属"实现未完成"，不是"文档不一致"。
 
