@@ -1,0 +1,94 @@
+server:
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: aislp-gateway
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    # 配置中心（SAD 3.1/22.2）：Nacos 集中配置 + 环境变量兜底。
+    # optional: 前缀保证 Nacos 不可用时仍能以本地默认值启动，不阻断可用性。
+    import: optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        file-extension: yaml
+    # Spring Cloud Gateway 4.3（Cloud 2025.0.0）起，路由前缀迁移到 server.webflux
+    gateway:
+      server:
+        webflux:
+          routes:
+            # 注意：predicates 必须用块语法，flow 语法里的逗号会被 YAML 当成多元素列表
+            # StripPrefix=1：/api/v1/xxx/** → 下游 /xxx/**（与 SAD 4.1.4 内部路径一致）
+            - id: user-service
+              uri: lb://user-service
+              predicates:
+                - "Path=/api/v1/auth/**,/api/v1/users/**,/api/v1/admin/users/**,/api/v1/roles/**,/api/v1/permissions/**"
+              filters:
+                - StripPrefix=1
+            - id: link-service
+              uri: lb://link-service
+              predicates:
+                - "Path=/api/v1/links/**,/api/v1/tags/**,/api/v1/admin/links/**,/api/v1/admin/risks/**"
+              filters:
+                - StripPrefix=1
+            - id: analytics-service
+              uri: lb://analytics-service
+              predicates:
+                - "Path=/api/v1/analytics/**"
+              filters:
+                - StripPrefix=1
+            - id: ai-service
+              uri: lb://ai-service
+              predicates:
+                - "Path=/api/v1/ai/**"
+              filters:
+                - StripPrefix=1
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 10s
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 1000ms
+app:
+  security:
+    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-env-please-32bytes-min}
+      issuer: aislp
+    user-status-cache-ttl-seconds: 1800
+  rate-limit:
+    enabled: true
+    default-qps: 50
+    redirect-qps: 200
+  audit:
+    page-max-window-days: 31
+    aggregate-max-page-size: 50
+  services:
+    user: user-service
+    link: link-service
+    analytics: analytics-service
+    ai: ai-service
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+logging:
+  level:
+    root: INFO
+    com.aislp: INFO
