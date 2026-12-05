@@ -31,6 +31,7 @@ import java.util.Map;
 public class InternalLinkController {
 
     private final LinkAppService linkAppService;
+    private final com.aislp.link.application.service.LinkAuditService linkAuditService;
 
     @GetMapping("/links/resolve/{shortCode}")
     public Result<ResolveResponse> resolve(@PathVariable String shortCode) {
@@ -67,6 +68,7 @@ public class InternalLinkController {
             @RequestParam OffsetDateTime endTime,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return Result.ok(PageResult.empty(page, size));
+        return Result.ok(linkAuditService.query(operationType, operatorId,
+                startTime.toLocalDateTime(), endTime.toLocalDateTime(), page, size));
     }
 }

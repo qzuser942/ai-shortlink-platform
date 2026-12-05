@@ -56,6 +56,7 @@ public class LinkAppService {
     private final ShortCodeGenerator shortCodeGenerator;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final LinkAuditService linkAuditService;
 
     @Value("${app.redirect.base-url:https://s.example.com}")
     private String baseUrl;
@@ -93,6 +94,7 @@ public class LinkAppService {
 
         bindTags(link.getId(), userId, request.tagIds());
         writeOutbox(link, "CREATED");
+        linkAuditService.record(userId, link.getId(), "LINK_CREATE", link.getShortCode());
 
         if (idemKey != null) {
             redisTemplate.opsForValue().set(idemKey, String.valueOf(link.getId()), Duration.ofHours(24));
@@ -160,6 +162,7 @@ public class LinkAppService {
         }
         SlLink latest = linkMapper.selectById(linkId);
         writeOutbox(latest, "UPDATED");
+        linkAuditService.record(userId, linkId, "LINK_UPDATE", "version=" + latest.getVersion());
         return toDetail(latest);
     }
 
@@ -168,6 +171,7 @@ public class LinkAppService {
         SlLink link = requireOwned(userId, linkId);
         linkMapper.deleteById(linkId);
         writeOutbox(link, "DELETED");
+        linkAuditService.record(userId, linkId, "LINK_DELETE", link.getShortCode());
     }
 
     @Transactional
@@ -183,6 +187,8 @@ public class LinkAppService {
         linkMapper.updateById(link);
         link.setVersion(link.getVersion() + 1);
         writeOutbox(link, "STATUS_CHANGED");
+        linkAuditService.record(userId, linkId,
+                "ACTIVE".equals(targetStatus) ? "LINK_ENABLE" : "LINK_DISABLE", targetStatus);
     }
 
     public ResolveResponse resolve(String shortCode) {
