@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.aislp</groupId>
+        <artifactId>aislp-parent</artifactId>
+        <version>1.0.0</version>
+        <relativePath>../../../pom.xml</relativePath>
+    </parent>
+    <artifactId>common-redis</artifactId>
+    <name>common-redis</name>
+    <description>Redis Key 常量注册表、序列化配置、基于 SET NX 的幂等与限流</description>
+    <dependencies>
+        <dependency><groupId>com.aislp</groupId><artifactId>common-core</artifactId></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-redis</artifactId></dependency>
+        <dependency><groupId>org.apache.commons</groupId><artifactId>commons-pool2</artifactId></dependency>
+    </dependencies>
+</project>

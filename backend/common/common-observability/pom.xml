@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.aislp</groupId>
+        <artifactId>aislp-parent</artifactId>
+        <version>1.0.0</version>
+        <relativePath>../../../pom.xml</relativePath>
+    </parent>
+    <artifactId>common-observability</artifactId>
+    <name>common-observability</name>
+    <description>Actuator、Prometheus 指标、Micrometer Tracing、JSON 日志与 TraceId 贯通</description>
+    <dependencies>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
+        <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
+        <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-tracing-bridge-otel</artifactId></dependency>
+        <!--
+          说明：Spring Boot 3.5 的 dependencies BOM 不管理 io.opentelemetry:opentelemetry-exporter-otlp，
+          此处不声明版本会直接导致构建失败。V1.0 先只做链路埋点（bridge-otel），
+          待确定 Collector 接入方式后再显式引入 exporter 并锁定版本，避免引入未经验证的传递依赖。
+        -->
+        <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-api</artifactId></dependency>
+    </dependencies>
+</project>
