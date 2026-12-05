@@ -253,7 +253,10 @@ def check_db_accounts():
     import yaml
 
     sql = open(os.path.join(ROOT, "deploy", "mysql", "00-create-databases.sql"), encoding="utf-8").read()
-    accounts = set(re.findall(r"CREATE USER IF NOT EXISTS '([^']+)'@", sql))
+    user_script = os.path.join(ROOT, "deploy", "mysql", "05-create-app-users.sh")
+    if os.path.exists(user_script):
+        sql += "\n" + open(user_script, encoding="utf-8").read()
+    accounts = set(re.findall(r"CREATE USER IF NOT EXISTS '([^']+)'@", sql, re.IGNORECASE))
     if not accounts:
         fail("00-create-databases.sql 中未解析到应用账号")
         return

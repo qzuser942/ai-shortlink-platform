@@ -30,7 +30,7 @@
 | 配置项 | 默认值 | 服务 | 说明 |
 | --- | --- | --- | --- |
 | `MYSQL_HOST` / `MYSQL_PORT` | `127.0.0.1` / `3306` | user / link / analytics / ai | Redirect 不使用 MySQL |
-| `MYSQL_USER` / `MYSQL_PASSWORD` | `aislp_user` / `aislp_link` / `aislp_analytics` / `aislp_ai`，密码统一 `aislp` | user / link / analytics / ai | 与 `deploy/mysql/00-create-databases.sql` 创建的账号一一对应（由 `check_workspace.py` 第 6 项校验）；生产必须改为强密码 |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | 账号 `aislp_user` / `aislp_link` / `aislp_analytics` / `aislp_ai`；**口令必须注入**（`MYSQL_APP_PASSWORD`，无默认值） | user / link / analytics / ai | 账号由 `deploy/mysql/05-create-app-users.sh` 按环境变量创建（`check_workspace.py` 第 6 项校验）；仓库不保存任何口令 |
 | `spring.datasource.url` | 各库独立 | 同上 | `shortlink_user` / `shortlink_link` / `shortlink_analytics` / `shortlink_ai`，`serverTimezone=UTC` |
 | `spring.datasource.hikari.maximum-pool-size` | user 10 / link 15 / analytics 15 / ai 10 | 同上 | 依据 SAD 容量目标 |
 | `spring.datasource.hikari.connection-timeout` | 3000ms | 同上 | 超时快速失败 |
@@ -86,8 +86,8 @@
 
 | 配置项 | 默认值 | 服务 | 说明 |
 | --- | --- | --- | --- |
-| `JWT_SECRET`（`app.security.jwt.secret`） | 占位值 | gateway / user | HMAC 密钥，≥32 字节；生产必须注入 |
-| `SERVICE_TOKEN`（`app.security.service-token`） | `change-me-service-token` | 全部 | 内部接口 `X-Service-Token` 校验与 Feign 注入；生产必须替换 |
+| `JWT_SECRET`（`app.security.jwt.secret`） | **必须注入（无默认值）** | gateway / user | HMAC 密钥，≥32 字节；缺失时启动失败 |
+| `SERVICE_TOKEN`（`app.security.service-token`） | **必须注入（无默认值）** | 全部 | 内部接口 `X-Service-Token` 校验与 Feign 注入；六个服务必须一致 |
 | `app.security.jwt.issuer` | `aislp` | gateway / user | |
 | `app.security.jwt.access-token-ttl-seconds` | 1800 | user | 冻结值（SRS 7.1.2） |
 | `app.security.jwt.refresh-token-ttl-seconds` | 604800 | user | 冻结值，轮换使用 |
@@ -118,8 +118,8 @@
 | 配置项 | 默认值 | 服务 | 说明 |
 | --- | --- | --- | --- |
 | `STAT_ZONE`（`app.analytics.stat-zone`） | `Asia/Shanghai` | analytics | `stat_date` 归集时区（UTC+08:00），禁止用系统默认时区 |
-| `VISITOR_HMAC_SECRET`（`app.analytics.visitor-hmac-secret`） | 占位值 | analytics | UV 标识密钥，**每日轮换**；轮换按 UTC+08:00 自然日边界 |
-| `IP_HMAC_SECRET`（`app.analytics.ip-hmac-secret`） | 占位值 | analytics | `ipHash` 密钥，与 `visitor-hmac-secret` 必须不同 |
+| `VISITOR_HMAC_SECRET`（`app.analytics.visitor-hmac-secret`） | **必须注入（无默认值）** | analytics | UV 标识密钥，**每日轮换**；轮换按 UTC+08:00 自然日边界 |
+| `IP_HMAC_SECRET`（`app.analytics.ip-hmac-secret`） | **必须注入（无默认值）** | analytics | `ipHash` 密钥，与 `visitor-hmac-secret` 必须不同 |
 | `app.analytics.max-batch-link-ids` | 100 | analytics | 批量统计上限 |
 | `app.analytics.top-links-limit` | 10 | analytics | 总览 TopN |
 
@@ -128,7 +128,7 @@
 | 配置项 | 默认值 | 服务 | 说明 |
 | --- | --- | --- | --- |
 | `AI_BASE_URL`（`spring.ai.openai.base-url`） | `https://api.openai.com` | ai | 模型供应商地址 |
-| `AI_API_KEY`（`spring.ai.openai.api-key`） | 占位值 | ai | 禁止入库、禁止入日志 |
+| `AI_API_KEY`（`spring.ai.openai.api-key`） | **必须注入**（非 AI 联调可填 `sk-dummy`） | ai | 禁止入库、禁止入日志；留空会导致 ai-service 启动失败 |
 | `AI_MODEL`（`spring.ai.openai.chat.options.model`） | `gpt-4o-mini` | ai | 单价配置化，不硬编码 |
 | `spring.ai.openai.chat.options.temperature` | 0.2 | ai | 生成稳定性优先 |
 | `spring.ai.openai.chat.options.max-tokens` | 2048 | ai | 单次生成上限，成本护栏 |

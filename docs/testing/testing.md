@@ -48,7 +48,34 @@
 | Domain 层覆盖率 | ≥ 80% | 聚合不变量必须覆盖 |
 | 契约漂移 | 0 | 契约测试失败即阻断 |
 
-## 6. 性能与安全（发布前）
+## 6. 联调步骤（可直接执行）
+
+```bash
+# 0. 准备环境变量（口令全部来自 .env，仓库无默认值）
+cp .env.example .env && ${EDITOR:-vi} .env      # 至少填 5 个必填项
+
+# 1. 启动全栈（Docker Desktop 必须先运行）
+scripts/start.sh
+
+# 2. 等待 6 个服务 UP
+scripts/health-check.sh --wait
+
+# 3. 一键冒烟：注册 → 登录 → 建链 → 幂等重放 → 跳转 → 404 → 统计 → 审计权限
+scripts/smoke-test.sh
+```
+
+**验证管理员与审计聚合**（V2 只初始化角色权限，不创建默认管理员，避免弱口令账号进入仓库）：
+
+```sql
+-- 先注册普通账号，再提升为管理员
+INSERT IGNORE INTO sys_user_role (user_id, role_id)
+SELECT u.id, r.id FROM sys_user u CROSS JOIN sys_role r
+WHERE u.username = 'smoke<时间戳>' AND r.role_code = 'ROLE_ADMIN';
+```
+
+之后用该账号登录调用 `GET /api/v1/admin/audit-logs?startTime=...&endTime=...`，应返回三域归并结果；停掉任一域服务再调，应返回 `partial=true` 与 `failedServices`。
+
+## 7. 性能与安全（发布前）
 
 - 跳转：200 QPS 下 P95 ≤ 100ms、P99 ≤ 200ms（SRS 11、TD 21.7）。
 - 统计查询：`page×size ≤ 1000` 时 P95 达标。

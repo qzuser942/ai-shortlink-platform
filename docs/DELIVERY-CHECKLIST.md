@@ -204,6 +204,19 @@ git push -u origin main
 
 非 GitHub 平台：`ci.yml` 的四个 job 可直接映射到 Jenkins/GitLab CI，命令本身与平台无关。
 
+## 8.1 脱敏与环境变量注入（本轮加固）
+
+| 项 | 处理 |
+| --- | --- |
+| 代码/配置中的口令默认值 | 全部移除。`JWT_SECRET`、`SERVICE_TOKEN`、`MYSQL_PASSWORD`、`RABBITMQ_PASSWORD`、`VISITOR_HMAC_SECRET`、`IP_HMAC_SECRET`、`AI_API_KEY` 只接受环境变量，缺失即启动失败（fail-fast） |
+| 数据库账号口令 | 从 `00-create-databases.sql` 移出，改由 `05-create-app-users.sh` 按 `MYSQL_APP_PASSWORD` 在容器首次启动时创建；仓库零口令 |
+| 编排文件 | `docker-compose.yml` 使用 `${VAR:?message}`，缺失变量直接报错；不再提供 `root/guest/aislp` 等弱默认值 |
+| 个人信息 | 文档/测试仅使用 `example.com` 占位邮箱；日志与审计只落 `ipHash`/`visitorHash`，不落明文 IP、UA（`sys_audit_log` 例外字段已在 DB 规范中限定） |
+| 自动化扫描 | 新增 `scripts/check_secrets.py`：私钥、云 AK、GitHub/OpenAI Token、明文口令、手机号/身份证/真实邮箱域名；已接入 CI `contract` job |
+| 换行 | 新增 `.gitattributes` 统一 LF，避免脚本在 Linux 容器中因 CRLF 失败 |
+
+> 历史提交中曾包含 `root/guest/aislp` 这类**本地占位值**（非真实凭据）。如需彻底清除历史，需 `git filter-repo` 重写并强制推送，属破坏性操作，需单独确认。
+
 ## 9. 进入测试阶段的入口
 
 ```bash

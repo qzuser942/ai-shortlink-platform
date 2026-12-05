@@ -46,6 +46,8 @@ ai-shortlink-platform/
 └── scripts/
     ├── check_contracts.py       # OpenAPI / 事件 / 配置 / 迁移
     ├── check_workspace.py       # POM / SQL 同源 / 覆盖度 / 账号 / 编排
+    ├── check_secrets.py         # 密钥 / 明文口令 / PII 扫描
+    ├── smoke-test.sh            # 联调冒烟（8 步）
     ├── start.sh / stop.sh / health-check.sh / backup.sh
 ```
 
@@ -78,10 +80,22 @@ ai-shortlink-platform/
 ## 3. 快速开始（一键全栈）
 
 ```bash
-cp .env.example .env          # 按需修改密钥与 AI_API_KEY
+cp .env.example .env          # 必须填写 5 个必填项（见下）
 scripts/start.sh              # docker compose up -d --build，然后等待健康检查
 scripts/health-check.sh       # 6 个部署单元 /actuator/health
+scripts/smoke-test.sh         # 注册→登录→建链→幂等→跳转→404→统计→审计权限
 ```
+
+**必填环境变量**（代码与镜像中均无默认值，缺失即启动失败）：
+
+| 变量 | 说明 |
+| --- | --- |
+| `JWT_SECRET` | ≥32 字节随机串，`openssl rand -base64 48` |
+| `SERVICE_TOKEN` | 内部接口令牌，六个服务必须一致 |
+| `MYSQL_ROOT_PASSWORD` / `MYSQL_APP_PASSWORD` | MySQL root 与四库应用账号口令 |
+| `RABBITMQ_PASSWORD` | MQ 口令 |
+| `VISITOR_HMAC_SECRET` / `IP_HMAC_SECRET` | 统计匿名化密钥，两者必须不同 |
+| `AI_API_KEY` | 非 AI 联调可填占位值 `sk-dummy`（调用返回 503） |
 
 - API 入口：`http://localhost/api/v1/...`（Host 头 `api.aislp.local`，或直接访问 nginx 80）
 - 跳转：`curl -i http://localhost/{shortCode}`（Host 头 `s.aislp.local`）
