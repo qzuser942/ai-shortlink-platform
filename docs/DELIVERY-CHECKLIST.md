@@ -111,7 +111,7 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 | N-01 | 业务代码 | 仅 6 个启动类；Controller/Application/Domain/Repository 未写 | 编码阶段（DDD 13 章包结构已冻结） |
 | N-02 | 测试代码 | `src/test` 未建；CI 的 `mvn verify` 当前无用例可跑 | 编码首周（映射见 `docs/testing/testing.md`） |
 | N-03 | CD 部署阶段 | CI 到"镜像可构建"为止；test/prod 部署未接 | 编码后半段 |
-| N-04 | 前端 | 按 D-02 延后到 V1.1 | V1.1 |
+| N-04 | 前端 | **已完成**（Vue3 + TS + Vite，7 个页面，随 Nginx 部署） | 已交付 |
 | N-05 | 分区/归档作业 | V1.0 明确不分库分表 | 上线前 |
 | N-06 | AI 真实 Key | 无 Key 时 ai-service 模型调用失败 | 联调前 |
 
@@ -150,6 +150,7 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 | redirect-service | 短码解析、302、缓存（300s+抖动）、负缓存、有界队列投递访问事件、缓存失效消费 | `RedirectController`、`RedirectCacheService`、`VisitEventPublisher` |
 | analytics-service | 事件幂等消费、PV/UV/来源/设备聚合、7 个统计端点、3 个内部端点 | `VisitEventConsumer`、`AnalyticsQueryService` |
 | ai-service | 会话 CRUD、对话（同步 + SSE 流式）、创建建议、确认创建、统计问答、运营报告 | `AiService`、`AiRepository`、2 个 Controller |
+| frontend | 登录/注册、数据总览（PV/UV/趋势/来源/设备）、短链 CRUD 与启停、AI 对话、运营报告、管理后台（用户/角色权限/审计聚合） | `frontend/src/views/*`、`api/`、`stores/auth.ts` |
 
 ### 7.2 契约缺口补齐（本轮已闭环）
 
@@ -173,6 +174,17 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 | TC-019~021 | 事件幂等、UV 去重、UTC+08:00 跨日归集 | `VisitEventConsumerTest`（3） |
 
 运行：`mvn -B test` → `Tests run: 22, Failures: 0, Errors: 0`。
+
+### 7.4 前端（Vue3）
+
+| 项 | 结果 |
+| --- | --- |
+| 技术栈 | Vue 3.5 + TS 5.7 + Vite 6 + Pinia + vue-router + axios（无 UI 库依赖） |
+| 页面 | 登录、注册、数据总览、短链管理、AI 助手、运营报告、管理后台（用户/角色权限/审计） |
+| 契约对齐 | 统一解包 `success/code/message/data`；创建带 `Idempotency-Key`；编辑带 `version`；审计展示 `partial` |
+| 构建 | `npm ci && npm run type-check && npm run build` → **0 error**，产物 `dist/`（gzip 首屏约 66 KB） |
+| 部署 | `deploy/Dockerfile.frontend` 多阶段构建，Nginx 托管 + `/api` 反代 + SPA 回退 |
+| CI | `frontend` job：安装 → 类型检查 → 构建 → 归档 `frontend-dist` |
 
 > 设计文档与契约均未修改，缺口属"实现未完成"，不是"文档不一致"。
 

@@ -10,6 +10,10 @@ ai-shortlink-platform/
 ├── pom.xml                      # 父 POM：版本矩阵、依赖管理、编译插件
 ├── .env.example                 # 环境变量模板（cp 为 .env 后使用）
 ├── .github/workflows/ci.yml     # CI：构建/测试 → 契约校验 → 镜像构建
+├── frontend/                    # Vue3 + TS + Vite 控制台（见 frontend/README.md）
+│   ├── src/views/               # 登录/注册/总览/短链/AI/报告/管理后台
+│   ├── src/api/                 # 统一解包与按域接口
+│   └── vite.config.ts           # /api 代理到 Gateway
 ├── backend/                     # 6 个部署单元 + 7 个 common 模块
 │   ├── gateway/                 # 8080 统一入口、路由、限流、审计聚合
 │   ├── user-service/            # 8081 身份/认证/Token/RBAC（7 张表 + RBAC 初始化数据）
@@ -51,7 +55,7 @@ ai-shortlink-platform/
     ├── start.sh / stop.sh / health-check.sh / backup.sh
 ```
 
-> `frontend/` 属 **D-02 决策：V1.1 交付**，本阶段不建目录；SAD 16 的前端设计仍然有效。
+> `frontend/` 已完成落地（Vue3 + TypeScript + Vite），随 Nginx 一起部署；SAD 16 的页面设计已全部实现。
 
 ## 2. 版本矩阵（P0 锁定）
 
@@ -67,13 +71,16 @@ ai-shortlink-platform/
 | MySQL Driver | `com.mysql:mysql-connector-j`（Boot 托管） | DB 1.3 |
 | springdoc-openapi | 2.8.9 | OpenAPI 3.1 输出 |
 | maven-compiler-plugin | 3.11.0（固定） | 兼容 Maven 3.6.1+ |
+| Vue | 3.5 | SAD 16 前端 |
+| Vite | 6.0 | 前端构建与开发代理 |
+| TypeScript | 5.7 | 前端类型约束 |
 
 ### 决策记录
 
 | 编号 | 决策 | 说明 |
 | --- | --- | --- |
 | D-01 | Boot 3.2.x → 3.5.10 | Spring AI GA 基线为 Boot 3.4+，3.2.x 无可用版本；已回写 SRS 9.1（C49）、SAD 3.1/24.4（C23）、DDD 21.8（C23）、TD 1.1（27.2-18） |
-| D-02 | 前端延后到 V1.1 | V1.0 只交付后端骨架，避免前后端两套工具链同时启动 |
+| D-02 | 前端纳入 V1.0 | Vue3 + TS + Vite 已落地，随 Nginx 同容器部署；原「延后到 V1.1」作废 |
 | D-03 | 迁移脚本 `V1__init.sql` + `V2__init_rbac_data.sql` | DB 15.3 建议的多版本命名与 DDL 逐字抽取冲突，实际按"单基线 + 增量"执行；历史脚本禁止修改 |
 | D-04 | 内部身份用 `X-Service-Token` + `X-User-Id` | 服务令牌证明调用方可信，`X-User-Id` 只表达"代谁执行"；查询参数不再接受 `ownerUserId`（API 10.5） |
 
@@ -99,7 +106,8 @@ scripts/smoke-test.sh         # 注册→登录→建链→幂等→跳转→404
 
 > 本机 3306/6379/5672 已被占用时，改 `.env` 里的 `MYSQL_HOST_PORT` / `REDIS_HOST_PORT` / `RABBITMQ_HOST_PORT` 等宿主端口即可，容器内端口不变。
 
-- API 入口：`http://localhost/api/v1/...`（Host 头 `api.aislp.local`，或直接访问 nginx 80）
+- 控制台：浏览器打开 `http://localhost`（注册 → 登录 → 建链 → 看板）
+- API 入口：`http://localhost/api/v1/...`（Host 头 `api.aislp.local`）
 - 跳转：`curl -i http://localhost/{shortCode}`（Host 头 `s.aislp.local`）
 - 停止：`scripts/stop.sh`；连数据卷删除：`scripts/stop.sh --volumes`
 - 备份：`scripts/backup.sh`（四个逻辑库 mysqldump）
@@ -118,7 +126,13 @@ java -jar backend/gateway/target/aislp-gateway-1.0.0.jar
 ```
 
 健康检查：`GET http://localhost:8081/actuator/health`（其余 8082–8085，网关 8080）。
-数据库账号：`aislp_user` / `aislp_link` / `aislp_analytics` / `aislp_ai`（密码默认 `aislp`，见 `.env.example`）。
+数据库账号：`aislp_user` / `aislp_link` / `aislp_analytics` / `aislp_ai`（口令由 `MYSQL_APP_PASSWORD` 注入）。
+
+前端单独开发（后端已在跑）：
+
+```bash
+cd frontend && npm install && npm run dev    # http://localhost:5173，/api 代理到 8080
+```
 
 ## 5. 自检
 
@@ -145,8 +159,9 @@ POM 结构 / SQL 同源 / OpenAPI 覆盖度 / 配置字典 / 数据源账号 / �
 | 阶段 | 实现 | 位置 |
 | --- | --- | --- |
 | 构建与测试 | `mvn -B -ntp verify`（JDK 21，Maven 缓存） | `.github/workflows/ci.yml` |
-| 契约与一致性 | 两个 Python 自检脚本 | 同上 `contract` job |
-| 镜像构建 | `deploy/Dockerfile` 多阶段，6 个部署单元矩阵构建 | 同上 `image` job |
+| 前端构建 | `npm ci && npm run type-check && npm run build`（Node 22） | 同上 `frontend` job |
+| 契约与一致性 | 三个 Python 自检脚本（含密钥/PII 扫描） | 同上 `contract` job |
+| 镜像构建 | `deploy/Dockerfile` / `Dockerfile.runtime` / `Dockerfile.frontend` | 同上 `image` job |
 | 部署 | `docker compose up -d`（全栈）+ 健康检查脚本 | `deploy/`、`scripts/` |
 
 门禁：三个 job 全绿才合入 `main`。测试代码随编码同步补齐（用例映射见 `docs/testing/testing.md`）。
@@ -168,6 +183,6 @@ POM 结构 / SQL 同源 / OpenAPI 覆盖度 / 配置字典 / 数据源账号 / �
 
 - **代码**：主链路已实现（认证、短链 CRUD、跳转、统计消费与查询、AI 对话/建议/报告）。尚未实现：网关审计聚合、网关限流、RBAC 管理端、审计落库、Token 用量。清单见 `docs/DELIVERY-CHECKLIST.md` 7.2。
 - **测试**：`src/test` 尚未建立；CI 已就位，首个用例落地即生效。
-- **AI**：无有效 `AI_API_KEY` 时 ai-service 的模型调用会降级为 503，需要 Mock profile 或真实 Key。
-- **前端**：按 D-02 延后到 V1.1。
+- **AI**：无有效 `AI_API_KEY` 时 ai-service 的模型调用会降级为 503，前端会提示「模型暂不可用」。
+- **前端**：已实现登录、总览、短链、AI 对话、报告、管理后台；未做移动端专属布局（侧栏在窄屏自动收窄）。
 - **运行**：完整联调需 Docker Desktop 运行中（`scripts/start.sh`）。

@@ -4117,12 +4117,18 @@ ai-shortlink-platform/
 │       ├── common-feign/
 │       └── common-observability/
 │
-├── frontend/                    # D-02：V1.1 交付；V1.0 仅交付后端骨架，不建目录
-│   │
+├── frontend/                    # Vue3 + TS + Vite 控制台（D-02：已纳入 V1.0）
 │   ├── src/
-│   ├── public/
+│   │   ├── api/                 # axios 统一解包 + 按域接口
+│   │   ├── stores/              # Pinia（auth）
+│   │   ├── router/              # history 路由与守卫
+│   │   ├── layouts/             # 侧边导航 + 顶栏
+│   │   ├── components/          # StatCard / TrendChart / ModalDialog
+│   │   ├── views/               # 登录、注册、总览、短链、AI、报告、管理后台
+│   │   └── styles/
+│   ├── index.html
 │   ├── package.json
-│   └── vite.config.ts
+│   └── vite.config.ts           # /api 代理到 Gateway
 │
 ├── deploy/
 │   │

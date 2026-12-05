@@ -75,7 +75,25 @@ WHERE u.username = 'smoke<时间戳>' AND r.role_code = 'ROLE_ADMIN';
 
 之后用该账号登录调用 `GET /api/v1/admin/audit-logs?startTime=...&endTime=...`，应返回三域归并结果；停掉任一域服务再调，应返回 `partial=true` 与 `failedServices`。
 
-## 7. 性能与安全（发布前）
+## 7. 前端验收（Vue3）
+
+| # | 场景 | 期望 |
+| --- | --- | --- |
+| FE-01 | 注册 → 自动登录 | 跳转总览，右上角显示用户名与「用户」标识 |
+| FE-02 | 登录失败 | 表单内提示错误，不跳转 |
+| FE-03 | 新建短链 | 提交带 `Idempotency-Key`，成功后可复制 `shortUrl` |
+| FE-04 | 编辑短链 | 携带 `version`；并发修改时提示「版本冲突，请刷新后重试」 |
+| FE-05 | 禁用 / 启用 | 列表状态实时变化，状态徽标颜色正确 |
+| FE-06 | 总览切换 7/30 天 | PV/UV/趋势/来源/设备同步刷新 |
+| FE-07 | AI 对话 | 消息流式占位「思考中」，无 Key 时提示 503 且不清空输入 |
+| FE-08 | 生成报告 | 同步返回 201，详情弹窗展示正文 |
+| FE-09 | 普通用户访问 `/admin` | 路由守卫拦截，回到总览 |
+| FE-10 | 管理员审计查询 | 展示三域记录；停掉某域时顶部出现「部分服务不可用」提示 |
+| FE-11 | Token 过期 | 任意接口 401 时自动清理本地 Token 并跳登录 |
+
+自动化：`npm run type-check`（严格 TS）+ `npm run build`（生产构建）已接入 CI `frontend` job；E2E 建议在联调稳定后接 Playwright。
+
+## 8. 性能与安全（发布前）
 
 - 跳转：200 QPS 下 P95 ≤ 100ms、P99 ≤ 200ms（SRS 11、TD 21.7）。
 - 统计查询：`page×size ≤ 1000` 时 P95 达标。
