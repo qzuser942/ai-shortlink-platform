@@ -27,7 +27,8 @@ services:
       MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD 必填}
       TZ: UTC
     ports:
-      - "3306:3306"
+      # 宿主机端口可用 .env 覆盖，避免与本机已有实例冲突
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - aislp-mysql-data:/var/lib/mysql
       - ./mysql/00-create-databases.sql:/docker-entrypoint-initdb.d/00-create-databases.sql:ro
@@ -48,7 +49,7 @@ services:
     container_name: aislp-redis
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - aislp-redis-data:/data
     healthcheck:
@@ -65,8 +66,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD 必填}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "${RABBITMQ_HOST_PORT:-5672}:5672"
+      - "${RABBITMQ_CONSOLE_PORT:-15672}:15672"
     volumes:
       - aislp-rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -85,8 +86,8 @@ services:
       JVM_XMS: 256m
       JVM_XMX: 512m
     ports:
-      - "8848:8848"
-      - "9848:9848"
+      - "${NACOS_HOST_PORT:-8848}:8848"
+      - "${NACOS_GRPC_PORT:-9848}:9848"
     volumes:
       - aislp-nacos-data:/home/nacos/data
     healthcheck:
@@ -261,7 +262,7 @@ services:
     image: nginx:1.27-alpine
     container_name: aislp-nginx
     ports:
-      - "80:80"
+      - "${NGINX_HOST_PORT:-80}:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -273,7 +274,7 @@ services:
     image: prom/prometheus:v2.54.1
     container_name: aislp-prometheus
     ports:
-      - "9090:9090"
+      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - aislp-prometheus-data:/prometheus

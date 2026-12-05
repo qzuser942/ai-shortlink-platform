@@ -97,6 +97,8 @@ scripts/smoke-test.sh         # 注册→登录→建链→幂等→跳转→404
 | `VISITOR_HMAC_SECRET` / `IP_HMAC_SECRET` | 统计匿名化密钥，两者必须不同 |
 | `AI_API_KEY` | 非 AI 联调可填占位值 `sk-dummy`（调用返回 503） |
 
+> 本机 3306/6379/5672 已被占用时，改 `.env` 里的 `MYSQL_HOST_PORT` / `REDIS_HOST_PORT` / `RABBITMQ_HOST_PORT` 等宿主端口即可，容器内端口不变。
+
 - API 入口：`http://localhost/api/v1/...`（Host 头 `api.aislp.local`，或直接访问 nginx 80）
 - 跳转：`curl -i http://localhost/{shortCode}`（Host 头 `s.aislp.local`）
 - 停止：`scripts/stop.sh`；连数据卷删除：`scripts/stop.sh --volumes`
