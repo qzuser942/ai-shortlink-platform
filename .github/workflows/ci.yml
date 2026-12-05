@@ -47,7 +47,7 @@ jobs:
     name: 网关启动冒烟（捕获配置类启动失败）
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -55,16 +55,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
 
-      - name: 构建网关及其依赖
-        run: mvn -B -ntp -pl backend/gateway -am -DskipTests package
+      - name: 复用 build 产物
+        uses: actions/download-artifact@v4
+        with:
+          name: jars
+          path: artifacts
 
       - name: 启动并探活
         run: |
-          java -jar backend/gateway/target/aislp-gateway-1.0.0.jar \
-            --server.port=18080 \
-            --spring.cloud.nacos.discovery.enabled=false > gateway.log 2>&1 &
+          JAR=$(find artifacts -type f -name "aislp-gateway-*.jar" -not -name "*.original" | head -1)
+          echo "jar=$JAR"
+          java -jar "$JAR" --server.port=18080 --spring.cloud.nacos.discovery.enabled=false > gateway.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:18080/actuator/health | grep -q '"status":"UP"'; then
               echo "gateway UP"; exit 0
@@ -98,29 +100,47 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - gateway
-          - user-service
-          - link-service
-          - redirect-service
-          - analytics-service
-          - ai-service
+        include:
+          - service: gateway
+            artifact: aislp-gateway
+          - service: user-service
+            artifact: user-service
+          - service: link-service
+            artifact: link-service
+          - service: redirect-service
+            artifact: redirect-service
+          - service: analytics-service
+            artifact: analytics-service
+          - service: ai-service
+            artifact: ai-service
     steps:
       - uses: actions/checkout@v4
 
+      - name: 复用 build 产物
+        uses: actions/download-artifact@v4
+        with:
+          name: jars
+          path: artifacts
+
+      - name: 准备构建上下文
+        run: |
+          mkdir -p image-context
+          JAR=$(find artifacts -type f -name "${{ matrix.artifact }}-*.jar" -not -name "*.original" | head -1)
+          test -n "$JAR" || { echo "未找到 ${{ matrix.artifact }} 的 jar"; ls -R artifacts; exit 1; }
+          cp "$JAR" image-context/app.jar
+          ls -lh image-context
+
       - uses: docker/setup-buildx-action@v3
 
-      - name: 构建 ${{ matrix.service }} 镜像（不推送）
+      - name: 构建 ${{ matrix.service }} 运行时镜像（不推送）
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: deploy/Dockerfile
-          build-args: |
-            SERVICE=${{ matrix.service }}
+          context: image-context
+          file: deploy/Dockerfile.runtime
           push: false
           tags: aislp/${{ matrix.service }}:${{ github.sha }}
           cache-from: type=gha

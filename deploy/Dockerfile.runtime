@@ -1,0 +1,16 @@
+# ============================================================================
+# AI ShortLink Platform · 运行时镜像（复用 CI 已构建的 jar，仅打包，不编译）
+# 用法：把 jar 命名为 app.jar 放到构建上下文，再
+#   docker build -f deploy/Dockerfile.runtime -t aislp/<service>:1.0.0 <含 app.jar 的目录>
+# 本地从源码构建仍用 deploy/Dockerfile（多阶段，含 Maven）
+# ============================================================================
+FROM eclipse-temurin:21-jre
+
+ENV TZ=UTC \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError" \
+    SPRING_PROFILES_ACTIVE=dev
+
+WORKDIR /app
+COPY app.jar /app/app.jar
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
