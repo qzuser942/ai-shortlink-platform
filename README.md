@@ -74,6 +74,8 @@ ai-shortlink-platform/
 | Vue | 3.5 | SAD 16 前端 |
 | Vite | 6.0 | 前端构建与开发代理 |
 | TypeScript | 5.7 | 前端类型约束 |
+| Element Plus | 2.14 | 前端组件库（表格/表单/弹窗/分页） |
+| ECharts | 6.0 | 趋势图（按需引入 LineChart） |
 
 ### 决策记录
 

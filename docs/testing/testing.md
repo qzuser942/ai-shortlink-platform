@@ -90,8 +90,10 @@ WHERE u.username = 'smoke<时间戳>' AND r.role_code = 'ROLE_ADMIN';
 | FE-09 | 普通用户访问 `/admin` | 路由守卫拦截，回到总览 |
 | FE-10 | 管理员审计查询 | 展示三域记录；停掉某域时顶部出现「部分服务不可用」提示 |
 | FE-11 | Token 过期 | 任意接口 401 时自动清理本地 Token 并跳登录 |
+| FE-12 | 组件库一致性 | 所有交互态（加载/空/错误/校验）由 Element Plus 统一呈现，无自研弹窗/表格 |
+| FE-13 | 图表自适应 | 缩放窗口后 ECharts 自动 resize，不出现裁切 |
 
-自动化：`npm run type-check`（严格 TS）+ `npm run build`（生产构建）已接入 CI `frontend` job；E2E 建议在联调稳定后接 Playwright。
+自动化：`npm run type-check`（严格 TS）+ `npm run build`（生产构建）+ `scripts/check_frontend_contract.py`（前端调用 ↔ OpenAPI）已接入 CI；E2E 建议在联调稳定后接 Playwright。
 
 ## 8. 性能与安全（发布前）
 

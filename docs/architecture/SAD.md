@@ -4123,7 +4123,7 @@ ai-shortlink-platform/
 │   │   ├── stores/              # Pinia（auth）
 │   │   ├── router/              # history 路由与守卫
 │   │   ├── layouts/             # 侧边导航 + 顶栏
-│   │   ├── components/          # StatCard / TrendChart / ModalDialog
+│   │   ├── components/          # TrendChart（ECharts 封装）
 │   │   ├── views/               # 登录、注册、总览、短链、AI、报告、管理后台
 │   │   └── styles/
 │   ├── index.html

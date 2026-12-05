@@ -179,10 +179,10 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 
 | 项 | 结果 |
 | --- | --- |
-| 技术栈 | Vue 3.5 + TS 5.7 + Vite 6 + Pinia + vue-router + axios（无 UI 库依赖） |
+| 技术栈 | Vue 3.5 + TS 5.7 + Vite 6 + **Element Plus 2.14** + **ECharts 6** + Pinia + vue-router + axios |
 | 页面 | 登录、注册、数据总览、短链管理、AI 助手、运营报告、管理后台（用户/角色权限/审计） |
-| 契约对齐 | 统一解包 `success/code/message/data`；创建带 `Idempotency-Key`；编辑带 `version`；审计展示 `partial` |
-| 构建 | `npm ci && npm run type-check && npm run build` → **0 error**，产物 `dist/`（gzip 首屏约 66 KB） |
+| 契约对齐 | 统一解包 `success/code/message/data`；创建带 `Idempotency-Key`；编辑带 `version`；审计展示 `partial`；**`check_frontend_contract.py` 保证 37 条前端调用全部命中契约** |
+| 构建 | `npm ci && npm run type-check && npm run build` → **0 error**；vendor 分包：entry 28 KB(gzip)、element 309 KB、echarts 176 KB、vue 45 KB |
 | 部署 | `deploy/Dockerfile.frontend` 多阶段构建，Nginx 托管 + `/api` 反代 + SPA 回退 |
 | CI | `frontend` job：安装 → 类型检查 → 构建 → 归档 `frontend-dist` |
 
