@@ -109,6 +109,9 @@ jobs:
       - name: 密钥与个人信息扫描
         run: python scripts/check_secrets.py
 
+      - name: 前端调用 ↔ OpenAPI 比对
+        run: python scripts/check_frontend_contract.py
+
   frontend:
     name: 前端构建 (Vue3 + TS)
     runs-on: ubuntu-latest
