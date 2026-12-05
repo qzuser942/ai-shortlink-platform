@@ -70,15 +70,32 @@ create_link() {
 
 L1=$(create_link "https://example.com/docs" "Beta 文档入口" "beta${SUFFIX: -6}" null)
 CODE1=$(echo "$L1" | json_get "['data']['shortCode']" 2>/dev/null || true)
-echo "  生效链：${CODE1:-创建失败}"
+if [ -z "${CODE1}" ] || [ "${CODE1}" = "None" ]; then
+  fail "演示链创建失败：${L1}"
+fi
+echo "  生效链：${CODE1}"
 
-L2=$(create_link "https://example.com/broken" "Beta 待删除示例" "off${SUFFIX: -6}" null)
+L2=$(create_link "https://example.com/broken" "Beta 禁用示例" "off${SUFFIX: -6}" null)
 CODE2=$(echo "$L2" | json_get "['data']['shortCode']" 2>/dev/null || true)
 LINK2=$(echo "$L2" | json_get "['data']['linkId']" 2>/dev/null || true)
-if [ -n "${LINK2}" ] && [ "${LINK2}" != "None" ]; then
-  curl -sS -X PUT "${API_BASE}/api/v1/links/${LINK2}/disable" \
-    -H "Authorization: Bearer ${TOKEN}" -H 'Host: api.aislp.local' >/dev/null
-  echo "  禁用链：${CODE2}（用于验证 410）"
+if [ -z "${CODE2}" ] || [ "${CODE2}" = "None" ] || [ -z "${LINK2}" ] || [ "${LINK2}" = "None" ]; then
+  fail "禁用示例链创建失败：${L2}"
+fi
+
+curl -sS -X PUT "${API_BASE}/api/v1/links/${LINK2}/disable" \
+  -H "Authorization: Bearer ${TOKEN}" -H 'Host: api.aislp.local' >/dev/null
+echo "  禁用链：${CODE2}（用于验证 410）"
+
+# 机器可读输出（供 CI 使用）：只写文件，不打印到 stdout，避免口令进入构建日志
+if [ -n "${BETA_SEED_OUT:-}" ]; then
+  umask 077
+  cat > "${BETA_SEED_OUT}" <<ENVFILE
+BETA_SEED_USERNAME=${USERNAME}
+BETA_SEED_PASSWORD=${PASSWORD}
+BETA_SEED_ACTIVE_CODE=${CODE1}
+BETA_SEED_DISABLED_CODE=${CODE2}
+ENVFILE
+  echo "  机器可读结果已写入 ${BETA_SEED_OUT}"
 fi
 
 cat <<SUMMARY
