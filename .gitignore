@@ -1,6 +1,9 @@
 # 构建产物
 target/
 *.jar.original
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
 
 # 本地环境与密钥
 .env

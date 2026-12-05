@@ -109,6 +109,37 @@ jobs:
       - name: 密钥与个人信息扫描
         run: python scripts/check_secrets.py
 
+  frontend:
+    name: 前端构建 (Vue3 + TS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+
+      - name: 类型检查
+        run: npm run type-check
+
+      - name: 构建
+        run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
   image:
     name: 镜像构建 (${{ matrix.service }})
     needs: build
