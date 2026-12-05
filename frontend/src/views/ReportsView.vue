@@ -83,13 +83,16 @@ onMounted(load)
 
 <template>
   <div class="page">
-    <div class="page-toolbar">
-      <span class="muted">共 {{ total }} 份报告 · 同步生成，含统计事实与建议</span>
+    <header class="head">
+      <div>
+        <h1>运营报告</h1>
+        <p class="muted sub">共 {{ total }} 份 · 同步生成，含统计事实与建议</p>
+      </div>
       <div class="row">
-        <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+        <el-button :icon="Refresh" :loading="loading" circle @click="load" />
         <el-button type="primary" :icon="Plus" @click="generateVisible = true">生成报告</el-button>
       </div>
-    </div>
+    </header>
 
     <el-card shadow="never" body-style="padding: 0">
       <el-table v-loading="loading" :data="rows" empty-text="暂无报告，点击右上角生成">
@@ -167,9 +170,29 @@ onMounted(load)
 </template>
 
 <style scoped>
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+
+.sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
 .row {
   display: flex;
   gap: 8px;
+  align-items: center;
 }
 
 .detail-head {

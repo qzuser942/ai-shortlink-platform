@@ -2,11 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
-import {
-  GridComponent,
-  LegendComponent,
-  TooltipComponent
-} from 'echarts/components'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { TrendPoint } from '@/types'
 
@@ -17,57 +13,79 @@ const el = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
 
+const PV = '#0d9488'
+const UV = '#d97706'
+
 function option(): echarts.EChartsCoreOption {
-  const dates = props.points.map((p) => p.statDate.slice(5))
   return {
-    color: ['#3b5bfd', '#12a150'],
-    grid: { left: 12, right: 18, top: 44, bottom: 8, containLabel: true },
+    color: [PV, UV],
+    animationDuration: 520,
+    animationEasing: 'cubicOut',
+    grid: { left: 6, right: 14, top: 40, bottom: 4, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(17,22,42,0.92)',
+      backgroundColor: 'rgba(18,20,26,0.94)',
       borderWidth: 0,
-      textStyle: { color: '#fff', fontSize: 12 }
+      padding: [10, 12],
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: {
+        type: 'line',
+        lineStyle: { color: '#c9ccd4', type: 'dashed' }
+      },
+      valueFormatter: (value: unknown) => Number(value).toLocaleString()
     },
     legend: {
-      right: 8,
-      top: 6,
-      itemWidth: 10,
-      itemHeight: 10,
-      textStyle: { color: '#6b7385', fontSize: 12 }
+      right: 4,
+      top: 4,
+      itemWidth: 8,
+      itemHeight: 8,
+      itemGap: 16,
+      icon: 'roundRect',
+      textStyle: { color: '#7b8494', fontSize: 12 }
     },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates,
-      axisLine: { lineStyle: { color: '#e4e7f0' } },
+      data: props.points.map((p) => p.statDate.slice(5)),
+      axisLine: { lineStyle: { color: '#e7e8ec' } },
       axisTick: { show: false },
-      axisLabel: { color: '#98a0b3', fontSize: 11 }
+      axisLabel: { color: '#98a0ae', fontSize: 11, margin: 12 }
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: '#eef0f6' } },
-      axisLabel: { color: '#98a0b3', fontSize: 11 }
+      splitNumber: 4,
+      splitLine: { lineStyle: { color: '#f0f1f4', type: 'dashed' } },
+      axisLabel: { color: '#98a0ae', fontSize: 11 }
     },
     series: [
       {
         name: 'PV',
         type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 5,
+        smooth: 0.35,
         showSymbol: false,
-        lineStyle: { width: 2.4 },
-        areaStyle: { opacity: 0.12 },
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2.4, color: PV },
+        itemStyle: { color: PV, borderWidth: 2, borderColor: '#fff' },
+        emphasis: { focus: 'series', scale: 1.4 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(13,148,136,0.18)' },
+            { offset: 1, color: 'rgba(13,148,136,0.01)' }
+          ])
+        },
         data: props.points.map((p) => p.pv)
       },
       {
         name: 'UV',
         type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 5,
+        smooth: 0.35,
         showSymbol: false,
-        lineStyle: { width: 2, type: 'dashed' },
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2, color: UV, type: 'dashed' },
+        itemStyle: { color: UV, borderWidth: 2, borderColor: '#fff' },
+        emphasis: { focus: 'series', scale: 1.4 },
         data: props.points.map((p) => p.uv)
       }
     ]
@@ -75,10 +93,7 @@ function option(): echarts.EChartsCoreOption {
 }
 
 function render() {
-  if (!chart) {
-    return
-  }
-  chart.setOption(option(), true)
+  chart?.setOption(option(), true)
 }
 
 onMounted(() => {
@@ -103,3 +118,10 @@ onBeforeUnmount(() => {
 <template>
   <div ref="el" class="chart-box" />
 </template>
+
+<style scoped>
+.chart-box {
+  width: 100%;
+  height: 300px;
+}
+</style>

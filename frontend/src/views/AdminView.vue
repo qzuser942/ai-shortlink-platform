@@ -185,6 +185,13 @@ onMounted(async () => {
 
 <template>
   <div class="page">
+    <header class="head">
+      <div>
+        <h1>管理后台</h1>
+        <p class="muted sub">用户状态与角色权限 · 三域审计聚合（局部失败会标注）</p>
+      </div>
+    </header>
+
     <el-tabs v-model="tab" @tab-change="onTabChange">
       <el-tab-pane label="用户管理" name="users">
         <div class="page">
@@ -376,6 +383,18 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.head h1 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+
+.sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
 .filters {
   display: flex;
   align-items: center;
