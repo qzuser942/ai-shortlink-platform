@@ -1,0 +1,78 @@
+server:
+  port: ${SERVER_PORT:8084}
+spring:
+  application:
+    name: analytics-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    # 配置中心（SAD 3.1/22.2）：Nacos 集中配置 + 环境变量兜底。
+    # optional: 前缀保证 Nacos 不可用时仍能以本地默认值启动，不阻断可用性。
+    import: optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        file-extension: yaml
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_analytics?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:aislp_analytics}
+    password: ${MYSQL_PASSWORD:aislp}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 3
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 与 deploy/mysql/*.sql 共存：库已由初始化脚本建表时打基线，后续版本照常增量执行
+    baseline-on-migrate: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 20
+        default-requeue-rejected: false
+        retry:
+          enabled: false
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+app:
+  security:
+    service-token: ${SERVICE_TOKEN:change-me-service-token}
+  analytics:
+    stat-zone: ${STAT_ZONE:Asia/Shanghai}
+    visitor-hmac-secret: ${VISITOR_HMAC_SECRET:change-me-daily-rotated-secret}
+    ip-hmac-secret: ${IP_HMAC_SECRET:change-me-ip-secret}
+    max-batch-link-ids: 100
+    top-links-limit: 10
+  mq:
+    exchange-event: link.event.exchange
+    routing-visit: link.visit
+    queue-visit: link.visit.queue
+    queue-visit-dlq: link.visit.dlq
+    consumer-retry-max: 3
+    retry-backoff-ms: 1000,5000,15000
+  retention:
+    visit-event-days: ${RETENTION_VISIT_EVENT_DAYS:365}
+    daily-stats-days: ${RETENTION_DAILY_STATS_DAYS:1095}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+logging:
+  level:
+    root: INFO
+    com.aislp: INFO
