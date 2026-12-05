@@ -1,0 +1,19 @@
+# 构建产物
+target/
+*.jar.original
+
+# 本地环境与密钥
+.env
+*.log
+backups/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# 系统
+.DS_Store
+Thumbs.db

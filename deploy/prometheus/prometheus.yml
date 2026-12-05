@@ -1,0 +1,37 @@
+# AI ShortLink Platform · Prometheus 抓取配置
+# 指标由各服务 /actuator/prometheus 暴露（micrometer-registry-prometheus）
+# 目标使用 Compose 服务名；服务在 IDE 内本机运行时，把 target 改为 host.docker.internal:<port>
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: aislp-gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["gateway:8080"]
+
+  - job_name: user-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["user-service:8081"]
+
+  - job_name: link-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["link-service:8082"]
+
+  - job_name: redirect-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["redirect-service:8083"]
+
+  - job_name: analytics-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["analytics-service:8084"]
+
+  - job_name: ai-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ai-service:8085"]

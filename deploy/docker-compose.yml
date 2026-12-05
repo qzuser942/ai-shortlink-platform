@@ -1,0 +1,284 @@
+# AI ShortLink Platform · 本地/测试环境编排
+# 依据 SAD 15.3（Compose 服务清单：nginx + 6 个部署单元 + mysql/redis/rabbitmq/nacos 为必须）、
+#       SAD 15.4（网络隔离）、SAD 15.6（持久化）、SRS 31.3（一键部署）。
+# 说明：
+#   1. 单实例 MySQL 承载四个逻辑库（本地/测试足够；生产建议一库一实例或至少一实例一组）。
+#   2. deploy/mysql/*.sql 由 mysql 容器首次启动自动执行（脚本内已 USE 对应库）；
+#      服务侧 Flyway baseline-on-migrate=true，二者不冲突：已有表打基线，V2+ 增量执行。
+#   3. 业务服务均不发布宿主机端口，仅经 nginx 进入（SAD 15.4「业务服务不直接暴露公网端口」）。
+#   4. 默认起全栈（`docker compose up -d`）。仅在 IDE 内跑服务时，可只起基础设施：
+#      `docker compose up -d mysql redis rabbitmq nacos`。
+name: aislp
+
+x-infra-env: &infra-env
+  TZ: UTC
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: aislp-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      TZ: UTC
+    ports:
+      - "3306:3306"
+    volumes:
+      - aislp-mysql-data:/var/lib/mysql
+      - ./mysql/00-create-databases.sql:/docker-entrypoint-initdb.d/00-create-databases.sql:ro
+      - ./mysql/user.sql:/docker-entrypoint-initdb.d/10-user.sql:ro
+      - ./mysql/link.sql:/docker-entrypoint-initdb.d/20-link.sql:ro
+      - ./mysql/analytics.sql:/docker-entrypoint-initdb.d/30-analytics.sql:ro
+      - ./mysql/ai.sql:/docker-entrypoint-initdb.d/40-ai.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: aislp-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - aislp-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [data]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: aislp-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - aislp-rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    networks: [data]
+
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: aislp-nacos
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    volumes:
+      - aislp-nacos-data:/home/nacos/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8848/nacos/v1/console/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks: [backend, data]
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SERVICE: gateway
+    image: aislp/gateway:1.0.0
+    container_name: aislp-gateway
+    environment:
+      <<: *infra-env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      NACOS_ADDR: nacos:8848
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env-please-32bytes-min}
+      TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
+    depends_on:
+      redis: {condition: service_healthy}
+      nacos: {condition: service_started}
+    expose: ["8080"]
+    networks: [backend, monitor]
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SERVICE: user-service
+    image: aislp/user-service:1.0.0
+    container_name: aislp-user-service
+    environment:
+      <<: *infra-env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_USER: aislp_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      REDIS_HOST: redis
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-env-please-32bytes-min}
+      TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      nacos: {condition: service_started}
+    expose: ["8081"]
+    networks: [backend, data, monitor]
+
+  link-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SERVICE: link-service
+    image: aislp/link-service:1.0.0
+    container_name: aislp-link-service
+    environment:
+      <<: *infra-env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_USER: aislp_link
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      SHORTLINK_BASE_URL: ${SHORTLINK_BASE_URL:-https://s.example.com}
+      TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      nacos: {condition: service_started}
+    expose: ["8082"]
+    networks: [backend, data, monitor]
+
+  redirect-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SERVICE: redirect-service
+    image: aislp/redirect-service:1.0.0
+    container_name: aislp-redirect-service
+    environment:
+      <<: *infra-env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      NACOS_ADDR: nacos:8848
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      SHORTLINK_BASE_URL: ${SHORTLINK_BASE_URL:-https://s.example.com}
+      TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
+    depends_on:
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    expose: ["8083"]
+    networks: [backend, data, monitor]
+
+  analytics-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SERVICE: analytics-service
+    image: aislp/analytics-service:1.0.0
+    container_name: aislp-analytics-service
+    environment:
+      <<: *infra-env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_USER: aislp_analytics
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      STAT_ZONE: ${STAT_ZONE:-Asia/Shanghai}
+      VISITOR_HMAC_SECRET: ${VISITOR_HMAC_SECRET:-change-me-daily-rotated-secret}
+      IP_HMAC_SECRET: ${IP_HMAC_SECRET:-change-me-ip-secret}
+      TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      nacos: {condition: service_started}
+    expose: ["8084"]
+    networks: [backend, data, monitor]
+
+  ai-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SERVICE: ai-service
+    image: aislp/ai-service:1.0.0
+    container_name: aislp-ai-service
+    environment:
+      <<: *infra-env
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      NACOS_ADDR: nacos:8848
+      MYSQL_HOST: mysql
+      MYSQL_USER: aislp_ai
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      REDIS_HOST: redis
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com}
+      AI_API_KEY: ${AI_API_KEY:-sk-change-me}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      nacos: {condition: service_started}
+    expose: ["8085"]
+    networks: [backend, data, monitor]
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: aislp-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - gateway
+      - redirect-service
+    networks: [frontend, backend]
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: aislp-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - aislp-prometheus-data:/prometheus
+    networks: [monitor]
+
+networks:
+  frontend:
+  backend:
+  data:
+  monitor:
+
+volumes:
+  aislp-mysql-data:
+  aislp-redis-data:
+  aislp-rabbitmq-data:
+  aislp-nacos-data:
+  aislp-prometheus-data:

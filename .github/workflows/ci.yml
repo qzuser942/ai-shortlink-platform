@@ -1,0 +1,127 @@
+# AI ShortLink Platform · CI 流水线
+# 阶段：构建与测试 → 契约/配置静态校验 → 镜像构建
+# 依据：SRS 26（测试策略）、SRS 31.1（Dockerfile）、TD 27.3（工程化基线）
+name: ci
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建与测试 (JDK 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: 编译 + 单元测试 + 打包
+        run: mvn -B -ntp verify
+
+      - name: 归档制品
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: backend/*/target/*.jar
+          if-no-files-found: warn
+          retention-days: 7
+
+  smoke:
+    name: 网关启动冒烟（捕获配置类启动失败）
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: 构建网关及其依赖
+        run: mvn -B -ntp -pl backend/gateway -am -DskipTests package
+
+      - name: 启动并探活
+        run: |
+          java -jar backend/gateway/target/aislp-gateway-1.0.0.jar \
+            --server.port=18080 \
+            --spring.cloud.nacos.discovery.enabled=false > gateway.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/actuator/health | grep -q '"status":"UP"'; then
+              echo "gateway UP"; exit 0
+            fi
+            sleep 2
+          done
+          echo "---- gateway.log ----"; cat gateway.log; exit 1
+
+  contract:
+    name: 契约与工程一致性校验
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装依赖
+        run: pip install --quiet pyyaml
+
+      - name: OpenAPI / 事件 Schema / 服务配置 / 迁移脚本
+        run: python scripts/check_contracts.py
+
+      - name: POM / SQL 同源 / 覆盖度 / 账号 / 编排
+        run: python scripts/check_workspace.py
+
+  image:
+    name: 镜像构建 (${{ matrix.service }})
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - gateway
+          - user-service
+          - link-service
+          - redirect-service
+          - analytics-service
+          - ai-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 构建 ${{ matrix.service }} 镜像（不推送）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          build-args: |
+            SERVICE=${{ matrix.service }}
+          push: false
+          tags: aislp/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
