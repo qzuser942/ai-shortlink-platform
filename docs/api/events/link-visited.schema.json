@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aislp.local/schemas/link-visited.schema.json",
+  "title": "LinkVisited",
+  "description": "访问事件。生产：redirect-service（有界异步）；消费：analytics-service。交换机 link.event.exchange，路由键 link.visit，队列 link.visit.queue，死信 link.visit.dlq。依据 API Design 11.4、SAD 10.2、TD 8.2、DB 16.1。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "traceId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "eventType": { "const": "LinkVisited" },
+    "eventVersion": { "type": "integer", "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "type": "string", "const": "redirect-service" },
+    "traceId": { "type": "string" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["linkId", "ownerUserId", "shortCode", "eventTime", "visitorHash", "ipHash", "sourceType", "deviceType"],
+      "properties": {
+        "linkId": { "type": "integer", "format": "int64", "minimum": 1 },
+        "ownerUserId": { "type": "integer", "format": "int64", "minimum": 1 },
+        "shortCode": { "type": "string", "pattern": "^[A-Za-z0-9]{4,16}$" },
+        "eventTime": { "type": "string", "format": "date-time", "description": "UTC；stat_date 由消费方按 UTC+08:00 推导" },
+        "visitorHash": { "type": "string", "minLength": 16, "maxLength": 128, "description": "HMAC-SHA256(daily_secret, ip|userAgent)，UV 去重用" },
+        "ipHash": { "type": "string", "minLength": 16, "maxLength": 128, "description": "HMAC(ip_secret, ip)，安全分析用，不用于 UV 去重" },
+        "referer": { "type": ["string", "null"], "maxLength": 1024, "description": "与 DB sl_visit_event.referer VARCHAR(1024) 对齐" },
+        "sourceType": { "type": "string", "enum": ["DIRECT", "SEARCH", "SOCIAL", "REFERRAL", "OTHER"] },
+        "deviceType": { "type": "string", "enum": ["DESKTOP", "MOBILE", "TABLET", "BOT", "UNKNOWN"] },
+        "browser": { "type": ["string", "null"], "maxLength": 64, "description": "与 DB sl_visit_event.browser VARCHAR(64) 对齐" },
+        "os": { "type": ["string", "null"], "maxLength": 64, "description": "与 DB sl_visit_event.os VARCHAR(64) 对齐" }
+      }
+    }
+  }
+}

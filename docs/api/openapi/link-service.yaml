@@ -1,0 +1,740 @@
+openapi: 3.1.0
+info:
+  title: AI ShortLink Platform · Link Service API
+  version: 1.0.0
+  description: >
+    短链接、短码、标签、风险记录与短链接审计的唯一权威服务。
+    依据 API-AISLP-001 V1.0.0-FROZEN 第六章（含 6.1–6.7）、SAD 4.3、DDD 第六章、DB 第五章。
+    顺带约束：短码 4–16 位 Base62、自动短码 7 位、URL ≤ 2048、version 乐观锁必填。
+servers:
+  - url: /api/v1
+tags:
+  - name: Link
+  - name: Tag
+  - name: AdminLink
+  - name: AdminRisk
+  - name: Internal
+paths:
+  /links:
+    post:
+      tags: [Link]
+      summary: 创建短链接
+      operationId: createLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLinkRequest' }
+      responses:
+        '201':
+          description: 创建成功（同事务写 Outbox，异步失效缓存）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '409':
+          description: 自定义短码已被占用（SHORT_CODE_TAKEN）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '422':
+          description: 违反业务规则（URL 非法、过期时间非法、标签不属于当前用户）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+    get:
+      tags: [Link]
+      summary: 当前用户短链接分页列表
+      description: 不返回 PV/UV（统计归 Analytics），前端用 /analytics/links?linkIds= 批量补齐。
+      operationId: listLinks
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, DISABLED, EXPIRED, BLOCKED, DELETED] } }
+        - { name: groupName, in: query, schema: { type: string } }
+        - { name: keyword, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkPageEnvelope' }
+  /links/{linkId}:
+    get:
+      tags: [Link]
+      summary: 短链接详情
+      operationId: getLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '404':
+          description: 不存在或无权访问（LINK_NOT_FOUND）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+    put:
+      tags: [Link]
+      summary: 修改短链接
+      description: version 必填（乐观锁）；status/shortCode/deleted 不可通过本接口修改。
+      operationId: updateLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - name: If-Match
+          in: header
+          required: false
+          description: 可选；与请求体 version 同时提供时必须一致，否则 400 INVALID_PARAMETER。version 仍为必填。
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateLinkRequest' }
+      responses:
+        '200':
+          description: 修改成功，version +1
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '409':
+          description: 版本冲突（RESOURCE_CONFLICT）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+    delete:
+      tags: [Link]
+      summary: 删除短链接（逻辑删除，终态）
+      operationId: deleteLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '422':
+          description: 状态不允许删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /links/{linkId}/enable:
+    put:
+      tags: [Link]
+      summary: 启用短链接
+      description: 仅 DISABLED 且未到期可启用；BLOCKED 需走管理员解封。
+      operationId: enableLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 启用成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '422':
+          description: 状态不允许启用（已过期/已封禁/已删除）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /links/{linkId}/disable:
+    put:
+      tags: [Link]
+      summary: 禁用短链接
+      operationId: disableLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: 禁用成功（reason 写入 sl_link_audit_log.after_data）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '422':
+          description: 仅 ACTIVE 可禁用
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /links/code/{shortCode}:
+    get:
+      tags: [Link]
+      summary: 根据短码查询管理详情
+      operationId: getLinkByCode
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: shortCode, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9]{4,16}$' } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '404':
+          description: 短码不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /links/{linkId}/tags:
+    put:
+      tags: [Tag]
+      summary: 设置短链接标签（全量覆盖）
+      operationId: setLinkTags
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetTagsRequest' }
+      responses:
+        '200':
+          description: 设置成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '404':
+          description: 标签不存在或不属于当前用户（TAG_NOT_FOUND）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /tags:
+    get:
+      tags: [Tag]
+      summary: 查询当前用户标签
+      operationId: listTags
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagListEnvelope' }
+    post:
+      tags: [Tag]
+      summary: 创建标签
+      operationId: createTag
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagRequest' }
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagEnvelope' }
+        '409':
+          description: 同一用户下标签名已存在（RESOURCE_CONFLICT）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /tags/{tagId}:
+    put:
+      tags: [Tag]
+      summary: 修改标签
+      operationId: updateTag
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: tagId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagRequest' }
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagEnvelope' }
+        '404':
+          description: 标签不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+    delete:
+      tags: [Tag]
+      summary: 删除标签
+      description: 同时删除 sl_link_tag_relation 中的关联，不影响短链接本身。
+      operationId: deleteTag
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: tagId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/links:
+    get:
+      tags: [AdminLink]
+      summary: 管理员查询全平台链接
+      operationId: adminListLinks
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, DISABLED, EXPIRED, BLOCKED, DELETED] } }
+        - { name: userId, in: query, schema: { type: integer, format: int64 } }
+        - { name: keyword, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkPageEnvelope' }
+        '403':
+          description: 非管理员
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/links/{linkId}/block:
+    put:
+      tags: [AdminLink]
+      summary: 管理员封禁
+      operationId: adminBlockLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonRequest' }
+      responses:
+        '200':
+          description: 封禁成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+        '422':
+          description: 状态不允许封禁
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/links/{linkId}/unblock:
+    put:
+      tags: [AdminLink]
+      summary: 管理员解除封禁
+      description: 目标状态：未到期 → ACTIVE；已到期 → EXPIRED。不会恢复为 DISABLED。
+      operationId: adminUnblockLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 解封成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+  /admin/links/{linkId}:
+    delete:
+      tags: [AdminLink]
+      summary: 管理员删除违规链接（逻辑删除）
+      operationId: adminDeleteLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/risks:
+    get:
+      tags: [AdminRisk]
+      summary: 风险记录分页查询
+      operationId: adminListRisks
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: riskLevel, in: query, schema: { type: string, enum: [LOW, MEDIUM, HIGH] } }
+        - { name: reviewStatus, in: query, schema: { type: string, enum: [PENDING, APPROVED, REJECTED, BLOCKED] } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiskPageEnvelope' }
+  /admin/risks/{riskRecordId}:
+    get:
+      tags: [AdminRisk]
+      summary: 风险记录详情
+      operationId: adminGetRisk
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: riskRecordId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiskEnvelope' }
+        '404':
+          description: 风险记录不存在（RISK_NOT_FOUND）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/risks/{riskRecordId}/review:
+    post:
+      tags: [AdminRisk]
+      summary: 管理员复核风险记录
+      description: 复核结果由 Link 应用服务协调 Link 聚合状态，不直接改表。
+      operationId: adminReviewRisk
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: riskRecordId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RiskReviewRequest' }
+      responses:
+        '200':
+          description: 复核成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RiskEnvelope' }
+        '422':
+          description: 复核状态非法或已复核
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /internal/v1/links/resolve/{shortCode}:
+    get:
+      tags: [Internal]
+      summary: 短码解析（供 Redirect 回源）
+      operationId: internalResolve
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - { name: shortCode, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 解析成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResolveEnvelope' }
+        '404':
+          description: 短码不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /internal/v1/links:
+    post:
+      tags: [Internal]
+      summary: 内部创建短链接（AI 确认后调用）
+      description: 仍需校验用户身份、URL、短码、过期时间与幂等；不因调用方是 AI 而跳过校验。
+      operationId: internalCreateLink
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserContext'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLinkRequest' }
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+  /internal/v1/links/{linkId}/summary:
+    get:
+      tags: [Internal]
+      summary: 短链接摘要（供 AI）
+      operationId: internalLinkSummary
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkDetailEnvelope' }
+  /internal/v1/audit-logs:
+    get:
+      tags: [Internal]
+      summary: 短链接操作审计查询（供 Gateway 聚合）
+      operationId: internalLinkAuditLogs
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - { name: operationType, in: query, schema: { type: string } }
+        - { name: operatorId, in: query, schema: { type: integer, format: int64 } }
+        - { name: startTime, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: endTime, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: 查询成功（仅返回本域记录）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPageEnvelope' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceAuth: { type: apiKey, in: header, name: X-Service-Token }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 幂等键（API Design 12.3）。相同键在有效期内重放返回首次结果。
+      schema: { type: string, minLength: 16, maxLength: 128 }
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      required: false
+      description: 调用方生成的链路 ID；不传由 Gateway 兜底生成。
+      schema: { type: string, maxLength: 64 }
+    UserContext:
+      name: X-User-Id
+      in: header
+      required: true
+      description: >
+        最终用户 ID，由调用方（AI Service）从自身已验证的用户上下文注入。
+        必须与 X-Service-Token 同时使用：服务令牌证明调用方可信，本头只表达代谁执行（API Design 10.5）。
+      schema: { type: integer, format: int64 }
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        code: { type: string }
+        message: { type: string }
+        data:
+          description: 业务数据；错误响应固定为 null（API Design 3.2）
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [success, code, message, data, traceId, timestamp]
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }
+        pages: { type: integer }
+      required: [page, size, total, pages]
+    CreateLinkRequest:
+      type: object
+      properties:
+        originalUrl: { type: string, maxLength: 2048, pattern: '^https?://' }
+        customCode:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9]{3,15}$'
+          description: 4–16 位 Base62，首字符为字母或数字，不得为保留字
+        title: { type: string, maxLength: 128 }
+        description: { type: string, maxLength: 512 }
+        groupName: { type: string, maxLength: 64 }
+        tagIds:
+          type: array
+          maxItems: 20
+          items: { type: integer, format: int64 }
+        expireAt: { type: string, format: date-time, nullable: true }
+      required: [originalUrl]
+    UpdateLinkRequest:
+      type: object
+      properties:
+        originalUrl: { type: string, maxLength: 2048, pattern: '^https?://' }
+        title: { type: string, maxLength: 128 }
+        description: { type: string, maxLength: 512 }
+        groupName: { type: string, maxLength: 64 }
+        expireAt: { type: string, format: date-time, nullable: true }
+        tagIds:
+          type: array
+          items: { type: integer, format: int64 }
+        version: { type: integer, description: 必填（或使用 If-Match 头） }
+      required: [version]
+    ReasonRequest:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 255 }
+    SetTagsRequest:
+      type: object
+      properties:
+        tagIds:
+          type: array
+          items: { type: integer, format: int64 }
+      required: [tagIds]
+    TagRequest:
+      type: object
+      properties:
+        tagName: { type: string, minLength: 1, maxLength: 32 }
+      required: [tagName]
+    RiskReviewRequest:
+      type: object
+      properties:
+        reviewStatus: { type: string, enum: [APPROVED, REJECTED, BLOCKED] }
+        reviewComment: { type: string, maxLength: 1024 }
+      required: [reviewStatus]
+    Tag:
+      type: object
+      properties:
+        tagId: { type: integer, format: int64 }
+        tagName: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [tagId, tagName]
+    LinkSummary:
+      type: object
+      properties:
+        linkId: { type: integer, format: int64 }
+        shortCode: { type: string }
+        shortUrl: { type: string, format: uri }
+        originalUrl: { type: string, format: uri }
+        title: { type: string, nullable: true }
+        groupName: { type: string, nullable: true }
+        status: { type: string, enum: [ACTIVE, DISABLED, EXPIRED, BLOCKED, DELETED] }
+        expireAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+      required: [linkId, shortCode, shortUrl, originalUrl, status, createdAt]
+    LinkDetail:
+      allOf:
+        - $ref: '#/components/schemas/LinkSummary'
+        - type: object
+          properties:
+            description: { type: string, nullable: true }
+            tags:
+              type: array
+              items: { $ref: '#/components/schemas/Tag' }
+            version: { type: integer }
+            updatedAt: { type: string, format: date-time }
+            ownerUserId: { type: integer, format: int64 }
+          required: [version, updatedAt, ownerUserId]
+    Risk:
+      type: object
+      properties:
+        riskRecordId: { type: string }
+        linkId: { type: integer, format: int64, nullable: true }
+        userId: { type: integer, format: int64 }
+        riskLevel: { type: string, enum: [LOW, MEDIUM, HIGH] }
+        riskScore: { type: number, nullable: true }
+        riskSource: { type: string, enum: [RULE, AI, MANUAL] }
+        reason: { type: string }
+        reviewStatus: { type: string, enum: [PENDING, APPROVED, REJECTED, BLOCKED] }
+        reviewerId: { type: integer, format: int64, nullable: true }
+        reviewComment: { type: string, nullable: true }
+        reviewedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+      required: [riskRecordId, userId, riskLevel, riskSource, reviewStatus, createdAt]
+    ResolveResult:
+      type: object
+      properties:
+        linkId: { type: integer, format: int64 }
+        ownerUserId: { type: integer, format: int64 }
+        shortCode: { type: string }
+        originalUrl: { type: string, format: uri }
+        status: { type: string, enum: [ACTIVE, DISABLED, EXPIRED, BLOCKED, DELETED] }
+        expireAt: { type: string, format: date-time, nullable: true }
+        deleted: { type: boolean }
+        version: { type: integer }
+      required: [linkId, ownerUserId, shortCode, originalUrl, status, deleted, version]
+    LinkDetailEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LinkDetail' }
+    LinkPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/LinkSummary' }
+                  required: [records]
+    TagEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Tag' }
+    TagListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Tag' }
+    RiskEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Risk' }
+    RiskPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/Risk' }
+                  required: [records]
+    ResolveEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/ResolveResult' }
+    AuditPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          operatorId: { type: integer, format: int64 }
+                          linkId: { type: integer, format: int64 }
+                          operationType: { type: string }
+                          result: { type: string, enum: [SUCCESS, FAILURE] }
+                          traceId: { type: string }
+                          createdAt: { type: string, format: date-time }
+                  required: [records]

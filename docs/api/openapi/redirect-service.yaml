@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: AI ShortLink Platform · Redirect Service API
+  version: 1.0.0
+  description: >
+    短码解析与 HTTP 302 跳转。依据 API-AISLP-001 V1.0.0-FROZEN 第 7 章、
+    SAD 4.4、TD 7.x。
+    Redirect Service 不持有 MySQL 业务库，不校验用户状态，跳转链路零额外依赖。
+    状态码约定（冻结）：不存在/已删除 → 404；过期/禁用/封禁 → 410；依赖不可用 → 503。
+servers:
+  - url: https://s.example.com
+    description: 跳转域名（由 app.redirect.base-url 配置，禁止硬编码）
+tags:
+  - name: Redirect
+    description: 公共短码跳转
+paths:
+  /{shortCode}:
+    get:
+      tags: [Redirect]
+      summary: 短码跳转
+      operationId: redirect
+      security: []
+      parameters:
+        - name: shortCode
+          in: path
+          required: true
+          description: 4–16 位 Base62，大小写敏感
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9]{4,16}$'
+      responses:
+        '302':
+          description: 跳转成功；Location 为原始 URL
+          headers:
+            Location:
+              description: 目标地址
+              schema: { type: string, format: uri }
+            Cache-Control:
+              description: 固定 no-store，避免跳转结果被中间层缓存
+              schema: { type: string, const: 'no-store' }
+        '400':
+          description: 短码格式非法
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          description: 短码不存在或已删除
+          headers:
+            X-Error-Code:
+              description: 机器可读业务码（LINK_NOT_FOUND），页面内容对访问者统一，不体现内部细节
+              schema: { type: string, const: 'LINK_NOT_FOUND' }
+          content:
+            text/html:
+              schema: { type: string, description: 统一不可访问页面 }
+        '410':
+          description: 已过期 / 用户禁用 / 管理员封禁
+          headers:
+            X-Error-Code:
+              description: 机器可读业务码（LINK_EXPIRED / LINK_DISABLED / LINK_BLOCKED）
+              schema: { type: string, enum: [LINK_EXPIRED, LINK_DISABLED, LINK_BLOCKED] }
+          content:
+            text/html:
+              schema: { type: string, description: 统一不可访问页面（不区分具体原因） }
+        '503':
+          description: Redis 与 Link Service 同时不可用，无法解析
+          headers:
+            X-Error-Code:
+              description: 机器可读业务码（DEPENDENCY_UNAVAILABLE）
+              schema: { type: string, const: 'DEPENDENCY_UNAVAILABLE' }
+          content:
+            text/html:
+              schema: { type: string, description: 统一服务暂不可用页面 }
+components:
+  schemas:
+    Problem:
+      type: object
+      properties:
+        success: { type: boolean, const: false }
+        code: { type: string, description: 字符串业务码，见 API Design 3.4 }
+        message: { type: string }
+        data:
+          description: 固定为 null（API Design 3.2）
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [success, code, message, data, traceId, timestamp]

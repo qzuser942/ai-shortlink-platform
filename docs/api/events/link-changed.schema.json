@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aislp.local/schemas/link-changed.schema.json",
+  "title": "LinkChanged",
+  "description": "缓存失效事件。统一信封 + payload。生产：link-service；消费：redirect-service。交换机 link.cache.exchange，路由键 link.cache.invalidate，队列 link.cache.queue，死信 link.cache.dlq。依据 API Design 11.1/11.3、SAD 10.2、TD 8.2。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "traceId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "eventType": { "const": "LinkChanged" },
+    "eventVersion": { "type": "integer", "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "type": "string", "const": "link-service" },
+    "traceId": { "type": "string" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["linkId", "shortCode", "version", "changeType"],
+      "properties": {
+        "linkId": { "type": "integer", "format": "int64", "minimum": 1 },
+        "shortCode": { "type": "string", "pattern": "^[A-Za-z0-9]{4,16}$" },
+        "version": { "type": "integer", "minimum": 1 },
+        "changeType": { "type": "string", "enum": ["CREATED", "UPDATED", "DELETED", "STATUS_CHANGED"] }
+      }
+    }
+  }
+}

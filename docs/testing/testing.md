@@ -1,0 +1,55 @@
+# 测试策略与用例映射（V1.0）
+
+> 依据：SRS 26（测试分层）、SRS 27/28（TC-001~025、TC-AI-001~013）、API 15（分层测试职责）、TD 21（核心技术测试矩阵）、TD 29.2（门禁）。
+> 本文补的是"怎么测、在哪测、怎么判定"，不重复 SRS 里已冻结的业务预期。
+
+## 1. 分层与职责
+
+| 层 | 覆盖对象 | 工具 | 放置位置 | 是否进 CI |
+| --- | --- | --- | --- | --- |
+| 单元测试 | 聚合不变量、状态机、领域服务、应用服务编排（Mock 依赖） | JUnit 5 + Mockito | `backend/<svc>/src/test/java/.../domain`、`.../application` | 是 |
+| 集成测试 | Repository SQL 与索引、Redis Key 语义、RabbitMQ 投递与 ACK、Feign 契约 | Spring Boot Test + Testcontainers（MySQL 8 / Redis 7 / RabbitMQ 3.13） | `src/test/java/.../infrastructure` | 是 |
+| 契约测试 | 实际响应与 `docs/api/openapi/*.yaml` 一致（字段、状态码、错误码） | springdoc 生成 + 与静态契约比对 | `src/test/java/.../contract` | 是 |
+| 静态校验 | OpenAPI/事件 Schema/配置键/迁移表数/账号/编排 | `scripts/check_contracts.py`、`scripts/check_workspace.py` | `scripts/` | 是 |
+| 性能与安全 | 跳转 QPS 与 P95/P99、越权、Token 失效、限流 | JMeter/Gatling + 手工安全用例 | `perf/`（上线前建） | 否（发布前执行） |
+
+## 2. 用例映射（SRS 用例 → 实现层 → 验证方式）
+
+| SRS 用例 | 关键路径 | 主要验证层 | 断言要点 |
+| --- | --- | --- | --- |
+| TC-001~003 注册/登录/Token 刷新 | user-service | 单元 + 集成 | 密码 BCrypt、Refresh 轮换后旧 token 失效、Access 1800s |
+| TC-004~007 RBAC 与禁用 | user-service、gateway | 集成 | 角色码 `ROLE_USER/ROLE_ADMIN`、禁用后敏感写 fail-closed 503 |
+| TC-008~012 创建/修改/删除短链 | link-service | 单元 + 契约 | 短码 7 位、冲突重试 5、`version` 乐观锁 409、Outbox 同事务 |
+| TC-013~015 跳转与优先级 | redirect-service | 单元 + 集成 | 过期/禁用/封禁 → 410，不存在 → 404，缓存 TTL ≤ 剩余有效期 |
+| TC-016~018 缓存一致性 | link → redirect | 集成（Testcontainers） | Outbox 事件后 `sl:link:` Key 被删且不重建 |
+| TC-019~021 统计 PV/UV | analytics-service | 集成 | 唯一键 `(link_id, stat_date, visitor_hash)`、UTC+08:00 归集 |
+| TC-022~025 审计与风险复核 | gateway、link | 契约 + 集成 | 审计聚合分页 `page×size≤1000`、部分域失败返回 `partial=true` |
+| TC-AI-001~013 | ai-service | 单元 + 契约 | 工具白名单 8 项、建议 30 分钟过期、确认创建走内部接口 + 幂等键 |
+
+## 3. 契约测试要点（编码首周落地）
+
+1. 每个 Controller 方法必须能映射到 `docs/api/openapi` 中的 `operationId`，命名一致。
+2. 统一响应体断言 `success/code/message/data/traceId/timestamp` 六字段齐全，错误响应 `data == null`。
+3. 错误码必须是 `API 3.4` 已登记字符串码，不得新增未登记码。
+4. 内部接口断言 `X-Service-Token` 缺失 → 401；需要用户上下文的接口缺 `X-User-Id` → 400。
+5. 创建类接口断言 `Idempotency-Key` 重复提交返回首次结果，不产生第二条记录。
+
+## 4. 数据与环境
+
+- 集成测试使用 Testcontainers 拉起独立 MySQL 8 / Redis 7 / RabbitMQ 3.13，端口随机，不依赖开发者本机环境。
+- 迁移脚本必须由 Flyway 在容器内执行，禁止在测试里 `CREATE TABLE` 手写 DDL。
+- 测试数据统一走 Fixture 构建器，禁止跨用例共享可变数据。
+
+## 5. 覆盖率与门禁
+
+| 指标 | 基线 | 说明 |
+| --- | --- | --- |
+| 新增/变更代码行覆盖率 | ≥ 60% | 首月达成；低于基线需在 PR 说明 |
+| Domain 层覆盖率 | ≥ 80% | 聚合不变量必须覆盖 |
+| 契约漂移 | 0 | 契约测试失败即阻断 |
+
+## 6. 性能与安全（发布前）
+
+- 跳转：200 QPS 下 P95 ≤ 100ms、P99 ≤ 200ms（SRS 11、TD 21.7）。
+- 统计查询：`page×size ≤ 1000` 时 P95 达标。
+- 安全：越权（改 `linkId`/`userId`）、Token 过期、内部接口无令牌、限流触发 429。

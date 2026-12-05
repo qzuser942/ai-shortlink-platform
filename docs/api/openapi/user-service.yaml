@@ -1,0 +1,730 @@
+openapi: 3.1.0
+info:
+  title: AI ShortLink Platform · User Service API
+  version: 1.0.0
+  description: >
+    用户身份、认证、Token、RBAC 与认证审计的唯一权威服务。
+    依据 API-AISLP-001 V1.0.0-FROZEN 第五章、SAD 4.2、DDD 第五章、DB 第四章。
+    约定：统一响应体 success/code/message/data/traceId/timestamp；
+    分页 page/size/total/pages/records；错误码为字符串业务码（3.4 + 领域码）。
+servers:
+  - url: /api/v1
+tags:
+  - name: Auth
+  - name: Profile
+  - name: AdminUser
+  - name: RBAC
+  - name: Internal
+    description: 仅供服务间调用，需服务身份，禁止对外暴露
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: 用户注册
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: 注册成功，默认授予 ROLE_USER
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegisterEnvelope' }
+        '409':
+          description: 用户名或邮箱已被占用
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 用户登录
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+        '400':
+          description: 账号或密码错误（INVALID_CREDENTIALS，不泄露账号是否存在）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '403':
+          description: 用户已被禁用（USER_DISABLED）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: 刷新 Token（轮换，旧 Refresh Token 立即撤销）
+      operationId: refreshToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: 刷新成功，返回新的 Access/Refresh Token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+        '401':
+          description: Refresh Token 无效、已撤销或已过期
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 注销当前会话
+      description: 撤销该 Refresh Token；已签发 Access Token 不即时吊销，自然过期。
+      operationId: logout
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: 注销成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: 获取当前身份与权限摘要
+      description: 权限摘要的唯一来源；`/users/me` 不返回 roles。
+      operationId: currentIdentity
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityEnvelope' }
+  /users/me:
+    get:
+      tags: [Profile]
+      summary: 查询当前用户资料
+      operationId: getMyProfile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileEnvelope' }
+    put:
+      tags: [Profile]
+      summary: 修改当前用户资料
+      description: 仅允许 nickname、avatarUrl、email；userId/角色/权限/状态不接受修改。
+      operationId: updateMyProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileEnvelope' }
+  /users/me/password:
+    put:
+      tags: [Profile]
+      summary: 修改密码
+      description: 成功后撤销该用户全部 Refresh Token；写审计 PASSWORD_CHANGE。
+      operationId: changePassword
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PasswordChangedEnvelope' }
+        '400':
+          description: 旧密码错误或新密码不满足复杂度（INVALID_CREDENTIALS / INVALID_PARAMETER）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/users:
+    get:
+      tags: [AdminUser]
+      summary: 分页查询用户
+      operationId: adminListUsers
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: status, in: query, schema: { type: string, enum: [NORMAL, DISABLED, DELETED] } }
+        - { name: keyword, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserPageEnvelope' }
+        '403':
+          description: 非管理员
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/users/{userId}:
+    get:
+      tags: [AdminUser]
+      summary: 查询用户详情
+      operationId: adminGetUser
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDetailEnvelope' }
+        '404':
+          description: 用户不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/users/{userId}/status:
+    put:
+      tags: [AdminUser]
+      summary: 启用或禁用用户
+      description: >
+        成功后同步写 auth:user:status:{userId} 并撤销该用户全部 Refresh Token。
+        接口返回成功不等于所有已签发 Access Token 立即失效（SAD 9.7）。
+      operationId: adminChangeUserStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeUserStatusRequest' }
+      responses:
+        '200':
+          description: 状态变更成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDetailEnvelope' }
+        '422':
+          description: 违反状态机（如对 DELETED 用户操作）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /admin/users/{userId}/roles:
+    put:
+      tags: [AdminUser]
+      summary: 修改用户角色
+      operationId: adminAssignRoles
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignRolesRequest' }
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityEnvelope' }
+  /roles:
+    get:
+      tags: [RBAC]
+      summary: 角色列表
+      operationId: listRoles
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleListEnvelope' }
+    post:
+      tags: [RBAC]
+      summary: 创建角色
+      operationId: createRole
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleRequest' }
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleEnvelope' }
+        '409':
+          description: roleCode 已存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /roles/{roleId}:
+    put:
+      tags: [RBAC]
+      summary: 修改角色
+      operationId: updateRole
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleRequest' }
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleEnvelope' }
+    delete:
+      tags: [RBAC]
+      summary: 删除角色
+      description: 系统内置 ROLE_USER / ROLE_ADMIN 不允许删除（422）。
+      operationId: deleteRole
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '422':
+          description: 内置角色不可删除
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /permissions:
+    get:
+      tags: [RBAC]
+      summary: 权限列表
+      operationId: listPermissions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PermissionListEnvelope' }
+  /roles/{roleId}/permissions:
+    post:
+      tags: [RBAC]
+      summary: 为角色分配权限（全量覆盖）
+      operationId: assignRolePermissions
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: roleId, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignPermissionsRequest' }
+      responses:
+        '200':
+          description: 分配成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoleEnvelope' }
+  /internal/v1/users/{userId}/status:
+    get:
+      tags: [Internal]
+      summary: 查询用户状态（状态缓存未命中时回源）
+      operationId: internalUserStatus
+      security:
+        - serviceAuth: []
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 查询成功；调用方需缓存 60 秒
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserStatusEnvelope' }
+        '503':
+          description: 不可用；调用方敏感写操作必须 fail-closed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /internal/v1/auth/token/validate:
+    post:
+      tags: [Internal]
+      summary: Token 校验（可选，按认证架构需要）
+      operationId: internalValidateToken
+      security:
+        - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                tokenType: { type: string, enum: [ACCESS, REFRESH] }
+              required: [token]
+      responses:
+        '200':
+          description: 校验结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenValidateEnvelope' }
+  /internal/v1/users/{userId}/permissions:
+    get:
+      tags: [Internal]
+      summary: 获取用户授权信息
+      operationId: internalUserPermissions
+      security:
+        - serviceAuth: []
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityEnvelope' }
+  /internal/v1/audit-logs:
+    get:
+      tags: [Internal]
+      summary: 认证审计查询（供 Gateway 聚合）
+      operationId: internalUserAuditLogs
+      security:
+        - serviceAuth: []
+      parameters:
+        - { name: operationType, in: query, schema: { type: string } }
+        - { name: operatorId, in: query, schema: { type: integer, format: int64 } }
+        - { name: startTime, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: endTime, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: 查询成功（仅返回本域记录）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalAuditPageEnvelope' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    serviceAuth:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: 内部服务身份凭据；同时需网络隔离，/internal 前缀不代表安全
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        code: { type: string }
+        message: { type: string }
+        data:
+          description: 业务数据；错误响应固定为 null（API Design 3.2）
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [success, code, message, data, traceId, timestamp]
+    RegisterRequest:
+      type: object
+      properties:
+        username: { type: string, minLength: 4, maxLength: 32 }
+        email: { type: string, format: email, maxLength: 128 }
+        password: { type: string, minLength: 8, maxLength: 64 }
+      required: [username, email, password]
+    LoginRequest:
+      type: object
+      properties:
+        account: { type: string, description: 用户名或邮箱 }
+        password: { type: string }
+      required: [account, password]
+    RefreshRequest:
+      type: object
+      properties:
+        refreshToken: { type: string }
+      required: [refreshToken]
+    UpdateProfileRequest:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        nickname: { type: string, maxLength: 64 }
+        avatarUrl: { type: string, maxLength: 512 }
+    ChangePasswordRequest:
+      type: object
+      properties:
+        oldPassword: { type: string }
+        newPassword: { type: string, minLength: 8, maxLength: 64 }
+      required: [oldPassword, newPassword]
+    ChangeUserStatusRequest:
+      type: object
+      properties:
+        status: { type: string, enum: [NORMAL, DISABLED] }
+        reason: { type: string, maxLength: 255 }
+      required: [status]
+    AssignRolesRequest:
+      type: object
+      properties:
+        roleCodes:
+          type: array
+          items: { type: string }
+      required: [roleCodes]
+    AssignPermissionsRequest:
+      type: object
+      properties:
+        permissionCodes:
+          type: array
+          items: { type: string }
+      required: [permissionCodes]
+    RoleRequest:
+      type: object
+      properties:
+        roleCode: { type: string, maxLength: 64 }
+        roleName: { type: string, maxLength: 64 }
+        description: { type: string, maxLength: 255 }
+      required: [roleCode, roleName]
+    UserBrief:
+      type: object
+      properties:
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        status:
+          type: string
+          enum: [NORMAL, DISABLED, DELETED]
+      required: [userId, username, status]
+    UserProfile:
+      type: object
+      properties:
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        email: { type: string, format: email }
+        nickname: { type: string, nullable: true }
+        avatarUrl: { type: string, nullable: true }
+        status: { type: string, enum: [NORMAL, DISABLED, DELETED] }
+        createdAt: { type: string, format: date-time }
+      required: [userId, username, email, status, createdAt]
+    UserDetail:
+      allOf:
+        - $ref: '#/components/schemas/UserProfile'
+        - type: object
+          properties:
+            roles:
+              type: array
+              items: { type: string, description: ROLE_ 前缀完整编码 }
+            updatedAt: { type: string, format: date-time }
+    Identity:
+      type: object
+      properties:
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        roles:
+          type: array
+          items: { type: string }
+        permissions:
+          type: array
+          items: { type: string }
+      required: [userId, username, roles, permissions]
+    LoginResult:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, description: 秒，默认 1800 }
+        refreshToken: { type: string }
+        refreshExpiresIn: { type: integer, description: 秒，默认 604800 }
+        user: { $ref: '#/components/schemas/Identity' }
+      required: [accessToken, tokenType, expiresIn, refreshToken, refreshExpiresIn, user]
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }
+        pages: { type: integer }
+      required: [page, size, total, pages]
+    RegisterEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/UserBrief' }
+    LoginEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LoginResult' }
+    IdentityEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Identity' }
+    ProfileEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/UserProfile' }
+    UserDetailEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/UserDetail' }
+    UserPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/UserDetail' }
+                  required: [records]
+    PasswordChangedEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                passwordChanged: { type: boolean }
+              required: [passwordChanged]
+    Role:
+      type: object
+      properties:
+        roleId: { type: integer, format: int64 }
+        roleCode: { type: string }
+        roleName: { type: string }
+        description: { type: string, nullable: true }
+        permissions:
+          type: array
+          items: { type: string }
+    RoleEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Role' }
+    RoleListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Role' }
+    PermissionListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                type: object
+                properties:
+                  permissionId: { type: integer, format: int64 }
+                  permissionCode: { type: string }
+                  permissionName: { type: string }
+                  resource: { type: string }
+    UserStatusEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                userId: { type: integer, format: int64 }
+                status: { type: string, enum: [NORMAL, DISABLED, DELETED] }
+              required: [userId, status]
+    TokenValidateEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                valid: { type: boolean }
+                userId: { type: integer, format: int64 }
+                expiresAt: { type: string, format: date-time }
+              required: [valid]
+    InternalAuditPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          operatorId: { type: integer, format: int64 }
+                          operationType: { type: string }
+                          result: { type: string, enum: [SUCCESS, FAILURE] }
+                          traceId: { type: string }
+                          createdAt: { type: string, format: date-time }
+                  required: [records]

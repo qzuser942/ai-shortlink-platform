@@ -1,0 +1,427 @@
+openapi: 3.1.0
+info:
+  title: AI ShortLink Platform · Analytics Service API
+  version: 1.0.0
+  description: >
+    访问事件消费与统计查询。依据 API-AISLP-001 V1.0.0-FROZEN 第八章、SAD 4.6、DDD 第八章、DB 第八章。
+    统计口径冻结：PV 每条有效事件 +1；UV 按 (link_id, stat_date, visitor_hash) 去重，跨自然日重计；
+    stat_date 按 UTC+08:00 计算；来源 UV 采用首次来源归因；统计延迟 P95 ≤ 10s。
+    不含 activeLinks（链接数量属于 Link Service）。
+servers:
+  - url: /api/v1
+tags:
+  - name: Analytics
+  - name: Internal
+paths:
+  /analytics/overview:
+    get:
+      tags: [Analytics]
+      summary: 统计总览
+      operationId: analyticsOverview
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OverviewEnvelope' }
+  /analytics/trend:
+    get:
+      tags: [Analytics]
+      summary: PV/UV 趋势
+      operationId: analyticsTrend
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+        - name: metric
+          in: query
+          required: false
+          schema: { type: string, enum: [PV, UV], default: PV }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrendEnvelope' }
+  /analytics/source:
+    get:
+      tags: [Analytics]
+      summary: 来源分析
+      description: 分类由 Analytics 统一解析，不接受前端提交分类值。
+      operationId: analyticsSource
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+        - $ref: '#/components/parameters/OptionalLinkId'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceEnvelope' }
+  /analytics/device:
+    get:
+      tags: [Analytics]
+      summary: 设备分析
+      operationId: analyticsDevice
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+        - $ref: '#/components/parameters/OptionalLinkId'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceEnvelope' }
+  /analytics/links/{linkId}:
+    get:
+      tags: [Analytics]
+      summary: 单链接统计
+      operationId: analyticsLink
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkStatsEnvelope' }
+        '404':
+          description: 链接不存在或不属于当前用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /analytics/links:
+    get:
+      tags: [Analytics]
+      summary: 批量链接统计
+      description: 列表页 PV/UV 专用，单次最多 100 个 linkId，避免 N+1。
+      operationId: analyticsLinksBatch
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: linkIds
+          in: query
+          required: true
+          description: 逗号分隔，最多 100 个
+          schema: { type: string }
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+      responses:
+        '200':
+          description: 查询成功；无数据的链接返回 pv=0/uv=0
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchStatsEnvelope' }
+        '400':
+          description: linkIds 缺失或超过 100 个
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /analytics/links/{linkId}/visits:
+    get:
+      tags: [Analytics]
+      summary: 访问明细
+      description: 不返回原始 IP 与完整敏感 Referer。
+      operationId: analyticsVisits
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: startDate, in: query, schema: { type: string, format: date } }
+        - { name: endDate, in: query, schema: { type: string, format: date } }
+        - { name: deviceType, in: query, schema: { type: string, enum: [DESKTOP, MOBILE, TABLET, BOT, UNKNOWN] } }
+        - { name: sourceType, in: query, schema: { type: string, enum: [DIRECT, SEARCH, SOCIAL, REFERRAL, OTHER] } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VisitPageEnvelope' }
+  /internal/v1/analytics/query:
+    post:
+      tags: [Internal]
+      summary: 受控统计查询（供 AI 工具调用）
+      description: 只接受结构化参数，不接受自然语言；查询范围由 X-User-Id 声明的用户身份限定。
+      operationId: internalAnalyticsQuery
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserContext'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ControlledQueryRequest' }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlledQueryEnvelope' }
+  /internal/v1/analytics/overview:
+    get:
+      tags: [Internal]
+      summary: 用户统计概览（供 AI）
+      operationId: internalAnalyticsOverview
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserContext'
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OverviewEnvelope' }
+  /internal/v1/analytics/links/{linkId}/summary:
+    get:
+      tags: [Internal]
+      summary: 单链接统计摘要（供 AI）
+      operationId: internalAnalyticsLinkSummary
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - { name: linkId, in: path, required: true, schema: { type: integer, format: int64 } }
+        - $ref: '#/components/parameters/UserContext'
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LinkStatsEnvelope' }
+  /internal/v1/analytics/links:
+    get:
+      tags: [Internal]
+      summary: 批量链接统计（供 AI）
+      operationId: internalAnalyticsLinksBatch
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserContext'
+        - { name: linkIds, in: query, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/StartDate'
+        - $ref: '#/components/parameters/EndDate'
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchStatsEnvelope' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceAuth: { type: apiKey, in: header, name: X-Service-Token }
+  parameters:
+    StartDate:
+      name: startDate
+      in: query
+      required: true
+      description: 自然日（UTC+08:00），格式 yyyy-MM-dd
+      schema: { type: string, format: date }
+    EndDate:
+      name: endDate
+      in: query
+      required: true
+      schema: { type: string, format: date }
+    UserContext:
+      name: X-User-Id
+      in: header
+      required: true
+      description: >
+        最终用户 ID，由调用方（AI Service）从自身已验证的用户上下文注入。
+        必须与 X-Service-Token 同时使用：服务令牌证明调用方可信，本头只表达代谁执行（API Design 10.5）。
+      schema: { type: integer, format: int64 }
+    OptionalLinkId:
+      name: linkId
+      in: query
+      required: false
+      description: 不传表示当前用户全部链接
+      schema: { type: integer, format: int64 }
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        code: { type: string }
+        message: { type: string }
+        data:
+          description: 业务数据；错误响应固定为 null（API Design 3.2）
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [success, code, message, data, traceId, timestamp]
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }
+        pages: { type: integer }
+      required: [page, size, total, pages]
+    TopLink:
+      type: object
+      properties:
+        linkId: { type: integer, format: int64 }
+        shortCode: { type: string }
+        pv: { type: integer, format: int64 }
+        uv: { type: integer, format: int64 }
+      required: [linkId, shortCode, pv, uv]
+    Overview:
+      type: object
+      properties:
+        totalPv: { type: integer, format: int64 }
+        totalUv: { type: integer, format: int64 }
+        topLinks:
+          type: array
+          items: { $ref: '#/components/schemas/TopLink' }
+      required: [totalPv, totalUv, topLinks]
+    TrendPoint:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        value: { type: integer, format: int64 }
+      required: [date, value]
+    Trend:
+      type: object
+      properties:
+        metric: { type: string, enum: [PV, UV] }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TrendPoint' }
+      required: [metric, items]
+    SourceItem:
+      type: object
+      properties:
+        sourceType: { type: string, enum: [DIRECT, SEARCH, SOCIAL, REFERRAL, OTHER] }
+        sourceDomain: { type: string, nullable: true }
+        pv: { type: integer, format: int64 }
+        uv: { type: integer, format: int64 }
+      required: [sourceType, pv, uv]
+    DeviceItem:
+      type: object
+      properties:
+        deviceType: { type: string, enum: [DESKTOP, MOBILE, TABLET, BOT, UNKNOWN] }
+        browser: { type: string, nullable: true }
+        os: { type: string, nullable: true }
+        pv: { type: integer, format: int64 }
+        uv: { type: integer, format: int64 }
+      required: [deviceType, pv, uv]
+    LinkStats:
+      type: object
+      properties:
+        linkId: { type: integer, format: int64 }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        pv: { type: integer, format: int64 }
+        uv: { type: integer, format: int64 }
+        trend:
+          type: array
+          items: { $ref: '#/components/schemas/TrendPoint' }
+      required: [linkId, pv, uv]
+    BatchStats:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              linkId: { type: integer, format: int64 }
+              pv: { type: integer, format: int64 }
+              uv: { type: integer, format: int64 }
+            required: [linkId, pv, uv]
+      required: [items]
+    Visit:
+      type: object
+      properties:
+        eventId: { type: string }
+        eventTime: { type: string, format: date-time }
+        sourceType: { type: string, enum: [DIRECT, SEARCH, SOCIAL, REFERRAL, OTHER] }
+        sourceDomain: { type: string, nullable: true }
+        deviceType: { type: string, enum: [DESKTOP, MOBILE, TABLET, BOT, UNKNOWN] }
+        browser: { type: string, nullable: true }
+        os: { type: string, nullable: true }
+      required: [eventId, eventTime, sourceType, deviceType]
+    ControlledQueryRequest:
+      type: object
+      properties:
+        dimension: { type: string, enum: [OVERVIEW, TREND, SOURCE, DEVICE, LINK, TOP_LINKS] }
+        metric: { type: string, enum: [PV, UV], default: PV }
+        linkId: { type: integer, format: int64, nullable: true }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        limit: { type: integer, maximum: 50, default: 10 }
+      additionalProperties: false
+      required: [dimension, startDate, endDate]
+    OverviewEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Overview' }
+    TrendEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Trend' }
+    SourceEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/SourceItem' }
+    DeviceEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/DeviceItem' }
+    LinkStatsEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LinkStats' }
+    BatchStatsEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/BatchStats' }
+    VisitPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/Visit' }
+                  required: [records]
+    ControlledQueryEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              description: 按 dimension 返回 Overview / Trend / SourceItem[] / DeviceItem[] / LinkStats

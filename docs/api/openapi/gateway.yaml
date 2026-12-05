@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: AI ShortLink Platform · Gateway API
+  version: 1.0.0
+  description: >
+    Gateway 自身实现的接口（不属于任何业务微服务）。
+    当前仅有管理员审计日志聚合查询：审计数据按服务本地存储，
+    Gateway 并发调用 User/Link/AI 三处 `/internal/v1/audit-logs` 后归并分页，
+    禁止跨库 JOIN，不新增 Audit Service。（依据 API-AISLP-001 4.4、SRS 22 章、DDD 21.5）
+    其余 `/api/v1/**` 接口由各业务服务的 OpenAPI 描述，见同目录其他文件。
+servers:
+  - url: /api/v1
+tags:
+  - name: Admin
+    description: 管理员接口
+paths:
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: 审计日志聚合查询
+      operationId: queryAuditLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: service
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [USER, LINK, AI]
+        - name: operationType
+          in: query
+          required: false
+          description: 精确匹配，取值见 API Design 4.4 冻结清单（共 21 项）
+          schema:
+            type: string
+            enum:
+              - REGISTER
+              - LOGIN
+              - LOGOUT
+              - TOKEN_REFRESH
+              - PASSWORD_CHANGE
+              - PROFILE_UPDATE
+              - USER_STATUS_CHANGE
+              - ROLE_CHANGE
+              - AUDIT_QUERY
+              - LINK_CREATE
+              - LINK_UPDATE
+              - LINK_DELETE
+              - LINK_ENABLE
+              - LINK_DISABLE
+              - LINK_BLOCK
+              - LINK_UNBLOCK
+              - RISK_REVIEW
+              - AI_CHAT
+              - AI_SUGGEST
+              - AI_CONFIRM
+              - AI_REPORT
+        - name: operatorId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+        - name: startTime
+          in: query
+          required: true
+          description: ISO-8601 UTC
+          schema: { type: string, format: date-time }
+        - name: endTime
+          in: query
+          required: true
+          description: 与 startTime 跨度不超过 31 天
+          schema: { type: string, format: date-time }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: size
+          in: query
+          required: false
+          description: 受 page × size ≤ 1000 限制
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: 查询成功；部分域失败时 partial=true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditLogEnvelope' }
+        '400':
+          description: 参数非法（跨度超限、分页超限）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '403':
+          description: 非管理员
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        code: { type: string }
+        message: { type: string }
+        data:
+          description: 业务数据；错误响应固定为 null（API Design 3.2）
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [success, code, message, data, traceId, timestamp]
+    AuditLog:
+      type: object
+      properties:
+        service:
+          type: string
+          enum: [USER, LINK, AI]
+        operatorId: { type: integer, format: int64 }
+        operationType: { type: string }
+        resourceType: { type: string }
+        resourceId:
+          description: 统一以字符串返回（跨域 ID 类型不一），文档示例中的数值等价按字符串输出
+          type: string
+        result:
+          type: string
+          enum: [SUCCESS, FAILURE]
+        traceId: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [service, operationType, result, createdAt]
+    AuditLogEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                records:
+                  type: array
+                  items: { $ref: '#/components/schemas/AuditLog' }
+                page: { type: integer }
+                size: { type: integer }
+                total: { type: integer, format: int64 }
+                pages: { type: integer }
+                partial:
+                  type: boolean
+                  description: 是否因部分域失败而降级返回
+                failedServices:
+                  type: array
+                  items: { type: string }
+              required: [records, page, size, total, pages, partial]

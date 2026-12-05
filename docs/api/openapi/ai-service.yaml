@@ -1,0 +1,547 @@
+openapi: 3.1.0
+info:
+  title: AI ShortLink Platform · AI Service API
+  version: 1.0.0
+  description: >
+    AI 能力编排。依据 API-AISLP-001 V1.0.0-FROZEN 第九章（9.1–9.10）、SAD 4.7、DDD 第九章、DB 第九章。
+    约束：AI 不持有短链接与统计数据权威事实；创建必须经用户确认（PENDING_CONFIRMATION → PROCESSING → COMPLETED/FAILED/REJECTED/EXPIRED）；
+    工具白名单 8 个（SAD 8.4 / TD 11.1）；报告同步生成；SSE 事件 5 类（message/tool_status/tool_result/error/done）。
+servers:
+  - url: /api/v1
+tags:
+  - name: Conversation
+  - name: Chat
+  - name: Suggestion
+  - name: AnalyticsQA
+  - name: Report
+  - name: Internal
+paths:
+  /ai/conversations:
+    post:
+      tags: [Conversation]
+      summary: 创建会话
+      operationId: createConversation
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateConversationRequest' }
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationEnvelope' }
+    get:
+      tags: [Conversation]
+      summary: 会话列表
+      operationId: listConversations
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationPageEnvelope' }
+  /ai/conversations/{conversationId}:
+    get:
+      tags: [Conversation]
+      summary: 会话详情
+      operationId: getConversation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: conversationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationEnvelope' }
+        '404':
+          description: 会话不存在或不属于当前用户
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+    delete:
+      tags: [Conversation]
+      summary: 删除或关闭会话
+      operationId: deleteConversation
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: conversationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /ai/conversations/{conversationId}/messages:
+    get:
+      tags: [Conversation]
+      summary: 消息历史
+      operationId: listMessages
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: conversationId, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessagePageEnvelope' }
+  /ai/chat:
+    post:
+      tags: [Chat]
+      summary: 非流式对话
+      operationId: chat
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+      responses:
+        '200':
+          description: 对话完成
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResultEnvelope' }
+        '503':
+          description: 模型不可用或超时（AI_MODEL_UNAVAILABLE / AI_MODEL_TIMEOUT）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '429':
+          description: 触发用户级限流（RATE_LIMITED）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /ai/chat/stream:
+    post:
+      tags: [Chat]
+      summary: SSE 流式对话
+      description: >
+        返回 text/event-stream。事件类型固定 5 类：message、tool_status、tool_result、error、done；
+        正常与异常路径都必须以 done 结束并携带 requestId。不走统一 JSON 响应包装。
+      operationId: chatStream
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+      responses:
+        '200':
+          description: 事件流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  event: message          data: {"content":"..."}
+                  event: tool_status      data: {"tool":"getAnalyticsOverview","status":"RUNNING"}
+                  event: tool_result      data: {"tool":"getAnalyticsOverview","status":"SUCCESS","result":{...}}
+                  event: error            data: {"code":"AI_MODEL_UNAVAILABLE","message":"..."}
+                  event: done             data: {"conversationId":"conv_01JEXAMPLE","requestId":"req_001"}
+  /ai/links/suggestions:
+    post:
+      tags: [Suggestion]
+      summary: 生成短链接创建建议
+      description: 只生成建议并持久化（ai_message，content_type=LINK_SUGGESTION），不创建短链接。
+      operationId: createSuggestion
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuggestionRequest' }
+      responses:
+        '200':
+          description: 生成成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SuggestionEnvelope' }
+  /ai/links/confirm:
+    post:
+      tags: [Suggestion]
+      summary: 用户确认后创建短链接
+      description: >
+        suggestionId 必须属于当前用户且状态为 PENDING_CONFIRMATION；
+        以条件更新抢占 PROCESSING 保证一次性消费；不接受客户端重新提交模型输出。
+      operationId: confirmSuggestion
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/TraceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmRequest' }
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfirmResultEnvelope' }
+        '200':
+          description: 用户拒绝（confirmed=false），suggestionStatus=REJECTED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfirmResultEnvelope' }
+        '404':
+          description: 建议不存在或不属于当前用户（SUGGESTION_NOT_FOUND）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '409':
+          description: 建议已被消费（SUGGESTION_CONSUMED）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /ai/analytics/query:
+    post:
+      tags: [AnalyticsQA]
+      summary: 自然语言统计查询
+      description: 自然语言由 AI 转换为受控参数，再调用 Analytics 内部接口取真实数据；不得编造数值。
+      operationId: analyticsQuery
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnalyticsQueryRequest' }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsAnswerEnvelope' }
+  /ai/reports:
+    post:
+      tags: [Report]
+      summary: 生成运营报告（同步）
+      operationId: createReport
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateReportRequest' }
+      responses:
+        '201':
+          description: 生成成功（同步返回报告内容，非 202 任务）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportEnvelope' }
+    get:
+      tags: [Report]
+      summary: 报告列表
+      operationId: listReports
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: reportType, in: query, schema: { type: string, enum: [DAILY, WEEKLY, MONTHLY, CUSTOM] } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportPageEnvelope' }
+  /ai/reports/{reportId}:
+    get:
+      tags: [Report]
+      summary: 报告详情
+      operationId: getReport
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: reportId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportEnvelope' }
+        '404':
+          description: 报告不存在
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+  /internal/v1/audit-logs:
+    get:
+      tags: [Internal]
+      summary: AI 调用审计查询（供 Gateway 聚合）
+      operationId: internalAiAuditLogs
+      security: [{ serviceAuth: [] }]
+      parameters:
+        - { name: operationType, in: query, schema: { type: string } }
+        - { name: operatorId, in: query, schema: { type: integer, format: int64 } }
+        - { name: startTime, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: endTime, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: 查询成功（读 ai_request_log）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPageEnvelope' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    serviceAuth: { type: apiKey, in: header, name: X-Service-Token }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 幂等键（API Design 12.3）。相同键在有效期内重放返回首次结果。
+      schema: { type: string, minLength: 16, maxLength: 128 }
+    TraceId:
+      name: X-Trace-Id
+      in: header
+      required: false
+      description: 调用方生成的链路 ID；不传由 Gateway 兜底生成。
+      schema: { type: string, maxLength: 64 }
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        code: { type: string }
+        message: { type: string }
+        data:
+          description: 业务数据；错误响应固定为 null（API Design 3.2）
+        traceId: { type: string }
+        timestamp: { type: string, format: date-time }
+      required: [success, code, message, data, traceId, timestamp]
+    PageMeta:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }
+        pages: { type: integer }
+      required: [page, size, total, pages]
+    CreateConversationRequest:
+      type: object
+      properties:
+        title: { type: string, maxLength: 128 }
+      required: [title]
+    Conversation:
+      type: object
+      properties:
+        conversationId: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [ACTIVE, CLOSED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [conversationId, title, status, createdAt]
+    Message:
+      type: object
+      properties:
+        messageId: { type: string }
+        conversationId: { type: string }
+        role: { type: string, enum: [USER, ASSISTANT, SYSTEM, TOOL] }
+        contentType: { type: string, enum: [TEXT, LINK_SUGGESTION, TOOL_CALL] }
+        content: { type: string }
+        suggestionId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+      required: [messageId, conversationId, role, contentType, createdAt]
+    ChatRequest:
+      type: object
+      properties:
+        conversationId: { type: string }
+        message: { type: string, maxLength: 2000 }
+      required: [conversationId, message]
+    ChatResult:
+      type: object
+      properties:
+        conversationId: { type: string }
+        requestId: { type: string }
+        content: { type: string }
+        toolCalls:
+          type: array
+          items:
+            type: object
+            properties:
+              tool: { type: string }
+              status: { type: string, enum: [RUNNING, SUCCESS, FAILED] }
+        tokens: { type: integer, nullable: true }
+      required: [conversationId, requestId, content]
+    SuggestionRequest:
+      type: object
+      properties:
+        conversationId: { type: string }
+        message: { type: string, maxLength: 2000 }
+      required: [conversationId, message]
+    Suggestion:
+      type: object
+      properties:
+        suggestionId: { type: string }
+        originalUrl: { type: string, format: uri }
+        customCode: { type: string, nullable: true }
+        title: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        groupName: { type: string, nullable: true }
+        tagIds:
+          type: array
+          items: { type: integer, format: int64 }
+        expireAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [PENDING_CONFIRMATION, PROCESSING, COMPLETED, FAILED, REJECTED, EXPIRED] }
+      required: [suggestionId, originalUrl, tagIds, status]
+    ConfirmRequest:
+      type: object
+      properties:
+        suggestionId: { type: string }
+        confirmed: { type: boolean }
+      required: [suggestionId, confirmed]
+    ConfirmResult:
+      type: object
+      properties:
+        suggestionId: { type: string }
+        suggestionStatus: { type: string, enum: [COMPLETED, FAILED, REJECTED, PROCESSING] }
+        linkId: { type: integer, format: int64, nullable: true }
+        shortCode: { type: string, nullable: true }
+        shortUrl: { type: string, nullable: true }
+      required: [suggestionId, suggestionStatus]
+    AnalyticsQueryRequest:
+      type: object
+      properties:
+        conversationId: { type: string }
+        question: { type: string, maxLength: 500 }
+      required: [conversationId, question]
+    AnalyticsAnswer:
+      type: object
+      properties:
+        conversationId: { type: string }
+        answer: { type: string }
+        facts:
+          type: object
+          description: 来自 Analytics 的真实统计事实，字段随查询维度变化
+        requestId: { type: string }
+      required: [conversationId, answer, requestId]
+    CreateReportRequest:
+      type: object
+      properties:
+        reportType: { type: string, enum: [DAILY, WEEKLY, MONTHLY, CUSTOM] }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+      required: [reportType, startDate, endDate]
+    Report:
+      type: object
+      properties:
+        reportId: { type: string }
+        reportType: { type: string, enum: [DAILY, WEEKLY, MONTHLY, CUSTOM] }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        status: { type: string, enum: [GENERATING, SUCCESS, FAILED] }
+        content: { type: string, nullable: true, description: 统计事实与分析解释分节呈现 }
+        createdAt: { type: string, format: date-time }
+      required: [reportId, reportType, startDate, endDate, status, createdAt]
+    ConversationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Conversation' }
+    ConversationPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/Conversation' }
+                  required: [records]
+    MessagePageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/Message' }
+                  required: [records]
+    ChatResultEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/ChatResult' }
+    SuggestionEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Suggestion' }
+    ConfirmResultEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/ConfirmResult' }
+    AnalyticsAnswerEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AnalyticsAnswer' }
+    ReportEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Report' }
+    ReportPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items: { $ref: '#/components/schemas/Report' }
+                  required: [records]
+    AuditPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/PageMeta'
+                - type: object
+                  properties:
+                    records:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          operatorId: { type: integer, format: int64 }
+                          operationType: { type: string }
+                          result: { type: string, enum: [SUCCESS, FAILURE] }
+                          traceId: { type: string }
+                          createdAt: { type: string, format: date-time }
+                  required: [records]
