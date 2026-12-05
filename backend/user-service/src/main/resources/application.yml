@@ -1,0 +1,74 @@
+server:
+  port: ${SERVER_PORT:8081}
+spring:
+  application:
+    name: user-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    # 配置中心（SAD 3.1/22.2）：Nacos 集中配置 + 环境变量兜底。
+    # optional: 前缀保证 Nacos 不可用时仍能以本地默认值启动，不阻断可用性。
+    import: optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        file-extension: yaml
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_user?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:aislp_user}
+    password: ${MYSQL_PASSWORD:aislp}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 1000ms
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+app:
+  security:
+    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    jwt:
+      secret: ${JWT_SECRET:change-me-in-env-please-32bytes-min}
+      issuer: aislp
+      access-token-ttl-seconds: 1800
+      refresh-token-ttl-seconds: 604800
+    user-status-cache-ttl-seconds: 1800
+    password-strength:
+      min-length: 8
+      max-length: 64
+  retention:
+    auth-audit-days: ${RETENTION_AUTH_AUDIT_DAYS:180}
+  audit:
+    page-max-window-days: 31
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+logging:
+  level:
+    root: INFO
+    com.aislp: INFO
