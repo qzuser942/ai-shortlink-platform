@@ -51,7 +51,9 @@ ai-shortlink-platform/
     ├── check_contracts.py       # OpenAPI / 事件 / 配置 / 迁移
     ├── check_workspace.py       # POM / SQL 同源 / 覆盖度 / 账号 / 编排
     ├── check_secrets.py         # 密钥 / 明文口令 / PII 扫描
+    ├── check_frontend_contract.py # 前端调用 ↔ OpenAPI 比对
     ├── smoke-test.sh            # 联调冒烟（8 步）
+    ├── beta-seed.sh             # Beta 造数：管理员 + 演示短链
     ├── start.sh / stop.sh / health-check.sh / backup.sh
 ```
 
@@ -93,6 +95,7 @@ cp .env.example .env          # 必须填写 5 个必填项（见下）
 scripts/start.sh              # docker compose up -d --build，然后等待健康检查
 scripts/health-check.sh       # 6 个部署单元 /actuator/health
 scripts/smoke-test.sh         # 注册→登录→建链→幂等→跳转→404→统计→审计权限
+scripts/beta-seed.sh          # Beta 造数：管理员账号 + 演示短链（打印可直接分发）
 ```
 
 **必填环境变量**（代码与镜像中均无默认值，缺失即启动失败）：
@@ -139,8 +142,10 @@ cd frontend && npm install && npm run dev    # http://localhost:5173，/api 代�
 ## 5. 自检
 
 ```bash
-python scripts/check_contracts.py   # OpenAPI 语法/引用/统一响应体/事件 Schema/配置必需键/迁移表数
-python scripts/check_workspace.py   # POM 结构/SQL 同源/端点覆盖/配置字典登记/数据源账号/编排挂载
+python scripts/check_contracts.py         # OpenAPI 语法/引用/统一响应体/事件 Schema/配置必需键/迁移表数
+python scripts/check_workspace.py         # POM 结构/SQL 同源/端点覆盖/配置字典登记/数据源账号/编排挂载
+python scripts/check_secrets.py           # 密钥 / 明文口令 / PII 扫描
+python scripts/check_frontend_contract.py # 前端 37 条调用 ↔ 71 个契约端点
 ```
 
 当前结果：
@@ -152,8 +157,9 @@ OpenAPI: PASS（6 份，73 个 operation，$ref 全解析，operationId 全局�
 迁移脚本: PASS（7 + 6 + 5 + 5 = 23）
 ALL_OK
 
-POM 结构 / SQL 同源 / OpenAPI 覆盖度 / 配置字典 / 数据源账号 / 编排挂载：全部通过
-结论：ALL_OK
+POM / SQL 同源 / 端点覆盖 / 配置字典 / 数据源账号 / 编排挂载：ALL_OK
+密钥与 PII：ALL_OK（169 个文本文件）
+前端 ↔ 契约：ALL_OK（37 条调用全部命中）
 ```
 
 ## 6. CI/CD
@@ -162,8 +168,10 @@ POM 结构 / SQL 同源 / OpenAPI 覆盖度 / 配置字典 / 数据源账号 / �
 | --- | --- | --- |
 | 构建与测试 | `mvn -B -ntp verify`（JDK 21，Maven 缓存） | `.github/workflows/ci.yml` |
 | 前端构建 | `npm ci && npm run type-check && npm run build`（Node 22） | 同上 `frontend` job |
-| 契约与一致性 | 三个 Python 自检脚本（含密钥/PII 扫描） | 同上 `contract` job |
+| 契约与一致性 | 四个 Python 自检脚本（含密钥/PII、前端调用比对） | 同上 `contract` job |
+| 网关冒烟 | 复用构建产物启动 Gateway，等待 `Started GatewayApplication` | 同上 `smoke` job |
 | 镜像构建 | `deploy/Dockerfile` / `Dockerfile.runtime` / `Dockerfile.frontend` | 同上 `image` job |
+| 全栈 E2E | `docker compose up` + `smoke-test.sh`（手动触发） | `.github/workflows/e2e.yml` |
 | 部署 | `docker compose up -d`（全栈）+ 健康检查脚本 | `deploy/`、`scripts/` |
 
 门禁：三个 job 全绿才合入 `main`。测试代码随编码同步补齐（用例映射见 `docs/testing/testing.md`）。

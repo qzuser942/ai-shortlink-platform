@@ -95,7 +95,35 @@ WHERE u.username = 'smoke<时间戳>' AND r.role_code = 'ROLE_ADMIN';
 
 自动化：`npm run type-check`（严格 TS）+ `npm run build`（生产构建）+ `scripts/check_frontend_contract.py`（前端调用 ↔ OpenAPI）已接入 CI；E2E 建议在联调稳定后接 Playwright。
 
-## 8. 性能与安全（发布前）
+## 8. Beta 测试准备（一键造数）
+
+```bash
+scripts/start.sh          # 全栈启动
+scripts/beta-seed.sh      # 创建 Beta 管理员 + 3 条演示链，打印账号与短码
+```
+
+脚本会：注册 `beta-admin-<时间戳>@example.com` → 写入 `ROLE_ADMIN` → 创建「生效 / 禁用」两条演示链 → 输出可直接发给测试同学的账号信息。
+
+**Beta 观察点（按优先级）**
+
+| # | 观察项 | 通过标准 |
+| --- | --- | --- |
+| 1 | 注册 → 登录 → 掉线重进 | Token 持久化，401 自动回登录页且不丢当前页参数 |
+| 2 | 建链 → 复制 → 新窗口访问 | 302 到目标地址；浏览器地址栏无敏感参数 |
+| 3 | 禁用后访问 | 410 + `X-Error-Code: LINK_DISABLED`，页面文案不泄露内部原因 |
+| 4 | 同一条链接访问 3 次 | 总览 PV +3、UV +1（同设备同 UA） |
+| 5 | 管理员审计 | 能看到三域记录；停掉任一域后显示「部分服务不可用」 |
+| 6 | AI 对话 | 有 Key：流式/同步回答；无 Key：503 提示，不阻塞其他功能 |
+| 7 | 并发编辑 | 两窗口同时保存，后者收到版本冲突提示 |
+
+**已知限制（Beta 可接受，需提前告知测试同学）**
+
+- 本机 Docker 引擎异常时无法启动全栈，需先修复 Docker Desktop；或用 `e2e` workflow 在 Actions 上验证。
+- 未配置 `AI_API_KEY` 时 AI 功能返回 503（属预期降级）。
+- 未接入邮件服务：注册后不发验证邮件，邮箱仅作登录名。
+- 移动端为响应式降级（侧栏收起），未做独立小程序/H5 适配。
+
+## 9. 性能与安全（发布前）
 
 - 跳转：200 QPS 下 P95 ≤ 100ms、P99 ≤ 200ms（SRS 11、TD 21.7）。
 - 统计查询：`page×size ≤ 1000` 时 P95 达标。

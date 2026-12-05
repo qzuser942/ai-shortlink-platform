@@ -4178,13 +4178,21 @@ ai-shortlink-platform/
 │   │   └── config-dictionary.md # 配置项字典（唯一索引）
 │   │
 │   ├── testing/
-│   │   └── testing.md           # 测试策略与用例映射（编码首周补齐）
+│   │   └── testing.md           # 测试策略、用例映射、联调与 Beta 准备
 │   │
 │   └── DELIVERY-CHECKLIST.md
+│
+├── .github/workflows/
+│   ├── ci.yml                   # build / frontend / contract / smoke / image
+│   └── e2e.yml                  # 手动触发的全栈 compose 冒烟
 │
 ├── scripts/
 │   ├── check_contracts.py       # OpenAPI / 事件 / 配置 / 迁移自检
 │   ├── check_workspace.py       # POM / SQL 同源 / 覆盖度 / 账号 / 编排自检
+│   ├── check_secrets.py         # 密钥 / 明文口令 / PII 扫描
+│   ├── check_frontend_contract.py # 前端调用 ↔ OpenAPI 比对
+│   ├── smoke-test.sh            # 联调冒烟（8 步）
+│   ├── beta-seed.sh             # Beta 造数（管理员 + 演示短链）
 │   ├── start.sh
 │   ├── stop.sh
 │   ├── health-check.sh

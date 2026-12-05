@@ -230,24 +230,31 @@ git push -u origin main
 
 > 历史提交中曾包含 `root/guest/aislp` 这类**本地占位值**（非真实凭据）。如需彻底清除历史，需 `git filter-repo` 重写并强制推送，属破坏性操作，需单独确认。
 
-## 9. 进入测试阶段的入口
+## 9. 进入 Beta 测试的入口
 
 ```bash
-# 0. 启动 Docker Desktop（当前环境守护进程未运行，这一步必须先做）
-cp .env.example .env          # 填 JWT_SECRET / SERVICE_TOKEN / AI_API_KEY
-scripts/start.sh              # 全栈构建启动 + 等待健康检查
-scripts/health-check.sh       # 6 个服务应为 UP
+# 0. 前置：Docker Desktop 正常运行（本机守护进程曾异常，需先确认 docker ps 可用）
+cp .env.example .env          # 填 7 个必填项（JWT/SERVICE_TOKEN/MYSQL/RABBITMQ/HMAC/AI_API_KEY）
+scripts/start.sh              # 构建 7 个镜像并起全栈
+scripts/health-check.sh --wait
 
-# 1. 注册 → 登录 → 建链 → 跳转（最小冒烟）
-curl -s -X POST localhost/api/v1/auth/register -H 'Content-Type: application/json' \
-  -d '{"username":"tester","email":"tester@example.com","password":"Passw0rd!"}'
-curl -s -X POST localhost/api/v1/auth/login -H 'Content-Type: application/json' \
-  -d '{"account":"tester","password":"Passw0rd!"}'
-# 取 accessToken 后：
-curl -s -X POST localhost/api/v1/links -H "Authorization: Bearer $TOKEN" \
-  -H 'Idempotency-Key: 0123456789abcdef' -H 'Content-Type: application/json' \
-  -d '{"originalUrl":"https://example.com/a"}'
-curl -i localhost/<shortCode>
+# 1. 一键造数：Beta 管理员 + 生效/禁用演示链，打印可直接分发的账号
+scripts/beta-seed.sh
+
+# 2. 端到端冒烟（8 步：注册→登录→建链→幂等→跳转→404→统计→审计权限）
+scripts/smoke-test.sh
 ```
 
-首个测试迭代应优先补的用例：TC-001~003（注册/登录/刷新）、TC-008~012（建链/乐观锁/删除）、TC-013~015（跳转 404/410）、TC-019~021（PV/UV 口径）。用例映射见 `docs/testing/testing.md`。
+**Beta 通过标准**（详见 `docs/testing/testing.md` 第 8 节）
+
+| # | 场景 | 期望 |
+| --- | --- | --- |
+| 1 | 注册 → 登录 → 刷新页面 | 登录态保持，401 自动回登录页 |
+| 2 | 建链 → 新窗口访问 | 302 到目标地址 |
+| 3 | 禁用后访问 | 410 + `X-Error-Code: LINK_DISABLED` |
+| 4 | 同一链接访问 3 次 | PV +3、UV +1 |
+| 5 | 管理员审计 | 三域记录可见；单域故障显示 `partial` |
+| 6 | AI 对话 | 有 Key 正常回答；无 Key 返回 503 且不影响其他功能 |
+| 7 | 并发编辑 | 后保存方收到版本冲突提示 |
+
+**已交付的自动化门禁**：`mvn test`（22 例）、`npm run type-check`、`npm run build`、四个 Python 自检脚本，全部接入 CI（`build` / `frontend` / `contract` / `smoke` / `image`）。

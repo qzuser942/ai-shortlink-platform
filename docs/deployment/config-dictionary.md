@@ -192,8 +192,10 @@ Feign 使用 Nacos 服务名，不使用硬编码地址；下列键仅用于声�
 两个脚本共同覆盖配置一致性，修改配置结构后必须重跑：
 
 ```bash
-python scripts/check_contracts.py   # 必需键是否齐备、OpenAPI/事件/迁移是否通过
-python scripts/check_workspace.py   # app.* 是否全部登记、数据源账号是否与建库脚本一致、编排挂载是否齐全
+python scripts/check_contracts.py         # 必需键是否齐备、OpenAPI/事件/迁移是否通过
+python scripts/check_workspace.py         # app.* 是否全部登记、数据源账号是否与建库脚本一致、编排挂载是否齐全
+python scripts/check_secrets.py           # 密钥/明文口令/PII 扫描（防止配置里的口令进仓库）
+python scripts/check_frontend_contract.py # 前端调用与 OpenAPI 端点比对
 ```
 
 `check_contracts.py` 校验每个服务 `application.yml` 的必需键（缺一项即 FAIL）；`check_workspace.py` 校验 `app.*` 叶子键在本文的登记情况（未登记即 FAIL）。
