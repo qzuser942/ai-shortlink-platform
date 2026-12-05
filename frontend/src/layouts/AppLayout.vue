@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+import { ArrowDown, DataLine, Link, MagicStick, Setting, TrendCharts } from '@element-plus/icons-vue'
+import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -8,102 +10,119 @@ const route = useRoute()
 const router = useRouter()
 const collapsed = ref(false)
 
-const navItems = computed(() => {
+const menus = computed(() => {
   const items = [
-    { name: 'dashboard', label: '数据总览', icon: '◧' },
-    { name: 'links', label: '短链接', icon: '🔗' },
-    { name: 'ai', label: 'AI 助手', icon: '✦' },
-    { name: 'reports', label: '运营报告', icon: '▤' }
+    { path: '/dashboard', label: '数据总览', icon: TrendCharts },
+    { path: '/links', label: '短链接', icon: Link },
+    { path: '/ai', label: 'AI 助手', icon: MagicStick },
+    { path: '/reports', label: '运营报告', icon: DataLine }
   ]
   if (auth.isAdmin) {
-    items.push({ name: 'admin', label: '管理后台', icon: '⚙' })
+    items.push({ path: '/admin', label: '管理后台', icon: Setting })
   }
   return items
 })
 
 const pageTitle = computed(() => (route.meta.title as string) || '控制台')
 
-async function handleLogout() {
-  await auth.logout()
-  router.push({ name: 'login' })
+async function handleCommand(command: string) {
+  if (command === 'logout') {
+    await ElMessageBox.confirm('确认退出登录？', '提示', { type: 'warning' })
+    await auth.logout()
+    router.push({ name: 'login' })
+  }
 }
 </script>
 
 <template>
-  <div class="shell" :class="{ collapsed }">
-    <aside class="sidebar">
-      <div class="brand">
+  <el-container class="shell">
+    <el-aside :width="collapsed ? '72px' : '220px'" class="aside">
+      <div class="brand" :class="{ mini: collapsed }">
         <span class="logo">SL</span>
-        <div v-show="!collapsed" class="brand-text">
+        <span v-show="!collapsed" class="brand-text">
           <strong>AI ShortLink</strong>
-          <span class="muted">控制台</span>
-        </div>
+          <small>控制台</small>
+        </span>
       </div>
 
-      <nav class="nav">
-        <RouterLink
-          v-for="item in navItems"
-          :key="item.name"
-          :to="{ name: item.name }"
-          class="nav-item"
-          active-class="active"
-        >
-          <span class="nav-icon">{{ item.icon }}</span>
-          <span v-show="!collapsed">{{ item.label }}</span>
-        </RouterLink>
-      </nav>
+      <el-menu
+        :default-active="route.path"
+        :collapse="collapsed"
+        :collapse-transition="false"
+        router
+        class="menu"
+        background-color="transparent"
+        text-color="#c3cae3"
+        active-text-color="#ffffff"
+      >
+        <el-menu-item v-for="item in menus" :key="item.path" :index="item.path">
+          <el-icon><component :is="item.icon" /></el-icon>
+          <template #title>{{ item.label }}</template>
+        </el-menu-item>
+      </el-menu>
 
-      <button class="collapse-btn" type="button" @click="collapsed = !collapsed">
+      <el-button class="collapse" text @click="collapsed = !collapsed">
         {{ collapsed ? '»' : '«' }}
-      </button>
-    </aside>
+      </el-button>
+    </el-aside>
 
-    <div class="main">
-      <header class="topbar">
-        <h1>{{ pageTitle }}</h1>
-        <div class="row">
-          <span class="badge" :class="auth.isAdmin ? 'badge-primary' : ''">
-            {{ auth.isAdmin ? '管理员' : '用户' }}
-          </span>
-          <span class="muted">{{ auth.displayName }}</span>
-          <button class="btn btn-ghost btn-sm" type="button" @click="handleLogout">退出</button>
+    <el-container>
+      <el-header class="header">
+        <div class="header-title">
+          <h2>{{ pageTitle }}</h2>
+          <el-tag :type="auth.isAdmin ? 'primary' : 'info'" size="small" effect="light">
+            {{ auth.isAdmin ? '管理员' : '普通用户' }}
+          </el-tag>
         </div>
-      </header>
 
-      <main class="content">
+        <el-dropdown trigger="click" @command="handleCommand">
+          <span class="user">
+            <el-avatar :size="28">{{ auth.displayName.slice(0, 1).toUpperCase() }}</el-avatar>
+            <span class="user-name">{{ auth.displayName }}</span>
+            <el-icon><ArrowDown /></el-icon>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item disabled>{{ auth.profile?.email || '未绑定邮箱' }}</el-dropdown-item>
+              <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </el-header>
+
+      <el-main class="main">
         <RouterView />
-      </main>
-    </div>
-  </div>
+      </el-main>
+    </el-container>
+  </el-container>
 </template>
 
 <style scoped>
 .shell {
-  display: grid;
-  grid-template-columns: 216px 1fr;
   min-height: 100vh;
-  transition: grid-template-columns 0.18s ease;
 }
 
-.shell.collapsed {
-  grid-template-columns: 76px 1fr;
-}
-
-.sidebar {
+.aside {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 18px 14px;
-  background: #11162a;
-  color: #e7eaf6;
+  background: var(--app-sidebar);
+  transition: width 0.18s ease;
+  overflow: hidden;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 6px;
+  padding: 18px 16px 12px;
+  color: #fff;
+}
+
+.brand.mini {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .logo {
@@ -111,87 +130,85 @@ async function handleLogout() {
   place-items: center;
   width: 34px;
   height: 34px;
+  flex: 0 0 34px;
   border-radius: 10px;
   background: linear-gradient(135deg, #4f6bff, #8a5bff);
-  font-weight: 700;
   font-size: 13px;
+  font-weight: 700;
   letter-spacing: 0.5px;
 }
 
 .brand-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
-.brand-text .muted {
+.brand-text small {
   color: #9aa3c0;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
-.nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.menu {
   flex: 1;
+  border-right: none;
 }
 
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+.menu :deep(.el-menu-item) {
+  margin: 4px 10px;
   border-radius: 9px;
-  color: #c3cae3;
-  font-size: 13.5px;
-  transition: background 0.15s, color 0.15s;
+  height: 42px;
 }
 
-.nav-item:hover {
+.menu :deep(.el-menu-item:hover) {
   background: rgba(255, 255, 255, 0.06);
-  color: #fff;
 }
 
-.nav-item.active {
-  background: rgba(79, 107, 255, 0.22);
-  color: #fff;
+.menu :deep(.el-menu-item.is-active) {
+  background: rgba(79, 107, 255, 0.24);
 }
 
-.nav-icon {
-  width: 18px;
-  text-align: center;
+.collapse {
+  color: #9aa3c0;
+  margin: 8px 12px 14px;
 }
 
-.collapse-btn {
-  align-self: flex-end;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: transparent;
-  color: #c3cae3;
-}
-
-.main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.topbar {
+.header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px 26px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  height: 62px;
+  background: #fff;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.content {
-  padding: 22px 26px 40px;
+.header-title {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--el-text-color-regular);
+  outline: none;
+}
+
+.user-name {
+  font-size: 13.5px;
+}
+
+.main {
+  padding: 20px 22px 32px;
 }
 </style>

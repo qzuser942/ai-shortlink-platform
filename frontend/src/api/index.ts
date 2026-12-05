@@ -62,7 +62,7 @@ export const linkApi = {
   disable: (linkId: number) => request<{ disabled: boolean }>({ url: `/links/${linkId}/disable`, method: 'PUT' }),
 
   attachTags: (linkId: number, tagIds: number[]) =>
-    request<{ attached: boolean }>({ url: `/links/${linkId}/tags`, method: 'POST', data: { tagIds } })
+    request<{ attached: boolean }>({ url: `/links/${linkId}/tags`, method: 'PUT', data: { tagIds } })
 }
 
 export const tagApi = {
@@ -127,7 +127,7 @@ export const adminApi = {
   permissions: () => request<PermissionItem[]>({ url: '/permissions' }),
 
   assignPermissions: (roleId: number, permissionIds: number[]) =>
-    request<RoleItem>({ url: `/roles/${roleId}/permissions`, method: 'PUT', data: { permissionIds } }),
+    request<RoleItem>({ url: `/roles/${roleId}/permissions`, method: 'POST', data: { permissionIds } }),
 
   auditLogs: (params: {
     service?: string

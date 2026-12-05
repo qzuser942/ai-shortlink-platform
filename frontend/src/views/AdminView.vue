@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Refresh, Search } from '@element-plus/icons-vue'
 import { adminApi } from '@/api'
-import ModalDialog from '@/components/ModalDialog.vue'
 import { daysAgo, formatDateTime, today } from '@/utils/date'
 import type { AdminUser, AuditRecord, PermissionItem, RoleItem } from '@/types'
 
 type Tab = 'users' | 'roles' | 'audit'
 const tab = ref<Tab>('users')
 
-const error = ref('')
-const notice = ref('')
-
 // ---------------- 用户 ----------------
 const users = ref<AdminUser[]>([])
 const userTotal = ref(0)
 const userPage = ref(1)
+const userSize = ref(10)
 const userKeyword = ref('')
 const userStatus = ref('')
 const usersLoading = ref(false)
@@ -22,16 +21,16 @@ const usersLoading = ref(false)
 const roles = ref<RoleItem[]>([])
 const permissions = ref<PermissionItem[]>([])
 
-const roleModalOpen = ref(false)
-const roleModalUser = ref<AdminUser | null>(null)
+const roleVisible = ref(false)
+const roleTarget = ref<AdminUser | null>(null)
 const selectedRoleCodes = ref<string[]>([])
-const savingRoles = ref(false)
+const savingRole = ref(false)
 
-// ---------------- 角色 ----------------
-const permModalOpen = ref(false)
-const permModalRole = ref<RoleItem | null>(null)
+// ---------------- 角色权限 ----------------
+const permVisible = ref(false)
+const permTarget = ref<RoleItem | null>(null)
 const selectedPermIds = ref<number[]>([])
-const savingPerms = ref(false)
+const savingPerm = ref(false)
 
 // ---------------- 审计 ----------------
 const auditRows = ref<AuditRecord[]>([])
@@ -42,30 +41,24 @@ const auditLoading = ref(false)
 const auditFilter = reactive({
   service: '',
   operationType: '',
-  startDate: daysAgo(6),
-  endDate: today()
+  range: [daysAgo(6), today()] as [string, string]
 })
 
-const tabList = computed(() => [
-  { key: 'users' as Tab, label: '用户管理' },
-  { key: 'roles' as Tab, label: '角色权限' },
-  { key: 'audit' as Tab, label: '审计日志' }
-])
+const serviceLabel: Record<string, string> = { USER: '用户域', LINK: '短链域', AI: 'AI 域' }
 
 async function loadUsers() {
   usersLoading.value = true
-  error.value = ''
   try {
     const data = await adminApi.users({
       page: userPage.value,
-      size: 10,
+      size: userSize.value,
       keyword: userKeyword.value || undefined,
       status: userStatus.value || undefined
     })
     users.value = data.records
     userTotal.value = data.total
   } catch (err) {
-    error.value = (err as Error).message
+    ElMessage.error((err as Error).message)
   } finally {
     usersLoading.value = false
   }
@@ -77,83 +70,90 @@ async function loadRolesAndPermissions() {
     roles.value = roleList
     permissions.value = permissionList
   } catch (err) {
-    error.value = (err as Error).message
+    ElMessage.error((err as Error).message)
   }
 }
 
-async function toggleStatus(user: AdminUser) {
-  const next = user.status === 'NORMAL' ? 'DISABLED' : 'NORMAL'
-  if (!confirm(`确认将用户 ${user.username} 置为 ${next}？`)) {
+async function toggleStatus(user: AdminUser, next: 'NORMAL' | 'DISABLED') {
+  try {
+    await ElMessageBox.confirm(
+      next === 'DISABLED'
+        ? `禁用后 ${user.username} 将立即失去登录态，确认？`
+        : `确认恢复 ${user.username} 的账号？`,
+      '状态变更',
+      { type: 'warning' }
+    )
+  } catch {
     return
   }
   try {
     await adminApi.updateStatus(user.userId, next)
-    notice.value = '状态已更新'
+    ElMessage.success('状态已更新')
     await loadUsers()
   } catch (err) {
-    error.value = (err as Error).message
+    ElMessage.error((err as Error).message)
+    await loadUsers()
   }
 }
 
-function openRoleModal(user: AdminUser) {
-  roleModalUser.value = user
+function openRoles(user: AdminUser) {
+  roleTarget.value = user
   selectedRoleCodes.value = [...user.roles]
-  roleModalOpen.value = true
+  roleVisible.value = true
 }
 
 async function saveRoles() {
-  if (!roleModalUser.value) {
+  if (!roleTarget.value) {
     return
   }
-  savingRoles.value = true
+  savingRole.value = true
   try {
     const ids = roles.value
       .filter((role) => selectedRoleCodes.value.includes(role.roleCode))
       .map((role) => role.roleId)
-    await adminApi.assignRoles(roleModalUser.value.userId, ids)
-    roleModalOpen.value = false
-    notice.value = '角色已更新'
+    await adminApi.assignRoles(roleTarget.value.userId, ids)
+    ElMessage.success('角色已更新')
+    roleVisible.value = false
     await loadUsers()
     await loadRolesAndPermissions()
   } catch (err) {
-    error.value = (err as Error).message
+    ElMessage.error((err as Error).message)
   } finally {
-    savingRoles.value = false
+    savingRole.value = false
   }
 }
 
-function openPermModal(role: RoleItem) {
-  permModalRole.value = role
+function openPerms(role: RoleItem) {
+  permTarget.value = role
   selectedPermIds.value = [...role.permissionIds]
-  permModalOpen.value = true
+  permVisible.value = true
 }
 
 async function savePerms() {
-  if (!permModalRole.value) {
+  if (!permTarget.value) {
     return
   }
-  savingPerms.value = true
+  savingPerm.value = true
   try {
-    await adminApi.assignPermissions(permModalRole.value.roleId, selectedPermIds.value)
-    permModalOpen.value = false
-    notice.value = '权限已更新'
+    await adminApi.assignPermissions(permTarget.value.roleId, selectedPermIds.value)
+    ElMessage.success('权限已更新')
+    permVisible.value = false
     await loadRolesAndPermissions()
   } catch (err) {
-    error.value = (err as Error).message
+    ElMessage.error((err as Error).message)
   } finally {
-    savingPerms.value = false
+    savingPerm.value = false
   }
 }
 
 async function loadAudit() {
   auditLoading.value = true
-  error.value = ''
   try {
     const data = await adminApi.auditLogs({
       service: auditFilter.service || undefined,
       operationType: auditFilter.operationType || undefined,
-      startTime: `${auditFilter.startDate}T00:00:00Z`,
-      endTime: `${auditFilter.endDate}T23:59:59Z`,
+      startTime: `${auditFilter.range[0]}T00:00:00Z`,
+      endTime: `${auditFilter.range[1]}T23:59:59Z`,
       page: 1,
       size: 50
     })
@@ -162,21 +162,17 @@ async function loadAudit() {
     auditPartial.value = Boolean(data.partial)
     auditFailed.value = data.failedServices || []
   } catch (err) {
-    error.value = (err as Error).message
+    ElMessage.error((err as Error).message)
   } finally {
     auditLoading.value = false
   }
 }
 
-const serviceLabel: Record<string, string> = { USER: '用户域', LINK: '短链域', AI: 'AI 域' }
-
-function switchTab(next: Tab) {
-  tab.value = next
-  if (next === 'users') {
+function onTabChange(name: string | number) {
+  if (name === 'users') {
     loadUsers()
-  } else if (next === 'roles') {
+  } else if (name === 'roles') {
     loadRolesAndPermissions()
-    loadUsers()
   } else {
     loadAudit()
   }
@@ -188,261 +184,233 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="stack">
-    <div class="tabs">
-      <button
-        v-for="item in tabList"
-        :key="item.key"
-        type="button"
-        :class="{ active: tab === item.key }"
-        @click="switchTab(item.key)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
+  <div class="page">
+    <el-tabs v-model="tab" @tab-change="onTabChange">
+      <el-tab-pane label="用户管理" name="users">
+        <div class="page">
+          <div class="page-toolbar">
+            <div class="filters">
+              <el-input
+                v-model="userKeyword"
+                placeholder="搜索用户名 / 邮箱"
+                clearable
+                style="width: 240px"
+                :prefix-icon="Search"
+                @keyup.enter="loadUsers"
+                @clear="loadUsers"
+              />
+              <el-select v-model="userStatus" placeholder="全部状态" clearable style="width: 140px" @change="loadUsers">
+                <el-option label="正常" value="NORMAL" />
+                <el-option label="已禁用" value="DISABLED" />
+              </el-select>
+              <el-button :icon="Refresh" @click="loadUsers">查询</el-button>
+            </div>
+            <span class="muted">共 {{ userTotal }} 个用户</span>
+          </div>
 
-    <div v-if="error" class="alert alert-error">{{ error }}</div>
-    <div v-if="notice" class="alert alert-ok" @click="notice = ''">{{ notice }}</div>
-
-    <!-- 用户 -->
-    <template v-if="tab === 'users'">
-      <div class="row-between">
-        <div class="row">
-          <input v-model="userKeyword" class="search" placeholder="搜索用户名 / 邮箱" @keyup.enter="loadUsers" />
-          <select v-model="userStatus" class="filter" @change="loadUsers">
-            <option value="">全部状态</option>
-            <option value="NORMAL">正常</option>
-            <option value="DISABLED">已禁用</option>
-          </select>
-          <button class="btn btn-ghost btn-sm" type="button" @click="loadUsers">查询</button>
+          <el-card shadow="never" body-style="padding: 0">
+            <el-table v-loading="usersLoading" :data="users">
+              <el-table-column prop="userId" label="ID" width="80" />
+              <el-table-column prop="username" label="用户名" width="150" show-overflow-tooltip />
+              <el-table-column prop="email" label="邮箱" min-width="200" show-overflow-tooltip />
+              <el-table-column label="角色" min-width="180">
+                <template #default="{ row }">
+                  <el-tag v-for="role in row.roles" :key="role" size="small" effect="plain" class="role-tag">
+                    {{ role }}
+                  </el-tag>
+                  <span v-if="!row.roles.length" class="muted">-</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 'NORMAL' ? 'success' : 'danger'" size="small" effect="light">
+                    {{ row.status === 'NORMAL' ? '正常' : '禁用' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="注册时间" width="170">
+                <template #default="{ row }"><span class="muted">{{ formatDateTime(row.createdAt) }}</span></template>
+              </el-table-column>
+              <el-table-column label="操作" width="180" fixed="right">
+                <template #default="{ row }">
+                  <el-button link type="primary" size="small" @click="openRoles(row)">角色</el-button>
+                  <el-button
+                    link
+                    :type="row.status === 'NORMAL' ? 'danger' : 'success'"
+                    size="small"
+                    @click="toggleStatus(row, row.status === 'NORMAL' ? 'DISABLED' : 'NORMAL')"
+                  >
+                    {{ row.status === 'NORMAL' ? '禁用' : '启用' }}
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="pager">
+              <el-pagination
+                v-model:current-page="userPage"
+                v-model:page-size="userSize"
+                :total="userTotal"
+                :page-sizes="[10, 20, 50]"
+                layout="total, sizes, prev, pager, next"
+                background
+                @current-change="loadUsers"
+                @size-change="loadUsers"
+              />
+            </div>
+          </el-card>
         </div>
-        <span class="muted">共 {{ userTotal }} 个用户</span>
-      </div>
+      </el-tab-pane>
 
-      <div class="card">
-        <div v-if="usersLoading" class="empty">加载中…</div>
-        <table v-else>
-          <thead>
-            <tr>
-              <th style="width: 80px">ID</th>
-              <th>用户名</th>
-              <th>邮箱</th>
-              <th style="width: 150px">角色</th>
-              <th style="width: 90px">状态</th>
-              <th style="width: 160px">注册时间</th>
-              <th style="width: 180px">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="user in users" :key="user.userId">
-              <td class="mono">{{ user.userId }}</td>
-              <td>{{ user.username }}</td>
-              <td class="muted">{{ user.email }}</td>
-              <td>
-                <span v-for="role in user.roles" :key="role" class="badge badge-primary role-chip">{{ role }}</span>
-              </td>
-              <td>
-                <span class="badge" :class="user.status === 'NORMAL' ? 'badge-success' : 'badge-danger'">
-                  {{ user.status === 'NORMAL' ? '正常' : '禁用' }}
-                </span>
-              </td>
-              <td class="muted">{{ formatDateTime(user.createdAt) }}</td>
-              <td>
-                <div class="row">
-                  <button class="btn btn-ghost btn-sm" type="button" @click="openRoleModal(user)">角色</button>
-                  <button class="btn btn-ghost btn-sm" type="button" @click="toggleStatus(user)">
-                    {{ user.status === 'NORMAL' ? '禁用' : '启用' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
+      <el-tab-pane label="角色权限" name="roles">
+        <el-card shadow="never" body-style="padding: 0">
+          <el-table :data="roles" empty-text="暂无角色">
+            <el-table-column prop="roleCode" label="角色编码" width="200" />
+            <el-table-column prop="roleName" label="名称" width="160" />
+            <el-table-column prop="description" label="描述" min-width="220" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.description || '-' }}</template>
+            </el-table-column>
+            <el-table-column label="权限数" width="100">
+              <template #default="{ row }">
+                <el-tag size="small" effect="light">{{ row.permissionIds.length }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click="openPerms(row)">配置权限</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-tab-pane>
 
-    <!-- 角色权限 -->
-    <template v-else-if="tab === 'roles'">
-      <div class="card">
-        <div class="card-title"><h2>角色</h2><span class="muted">{{ roles.length }} 个角色 · {{ permissions.length }} 项权限</span></div>
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 180px">角色编码</th>
-              <th style="width: 140px">名称</th>
-              <th>描述</th>
-              <th style="width: 110px">权限数</th>
-              <th style="width: 110px">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="role in roles" :key="role.roleId">
-              <td class="mono">{{ role.roleCode }}</td>
-              <td>{{ role.roleName }}</td>
-              <td class="muted">{{ role.description || '-' }}</td>
-              <td>{{ role.permissionIds.length }}</td>
-              <td><button class="btn btn-ghost btn-sm" type="button" @click="openPermModal(role)">配置</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
+      <el-tab-pane label="审计日志" name="audit">
+        <div class="page">
+          <div class="page-toolbar">
+            <div class="filters">
+              <el-select v-model="auditFilter.service" placeholder="全部服务" clearable style="width: 140px">
+                <el-option label="用户域" value="USER" />
+                <el-option label="短链域" value="LINK" />
+                <el-option label="AI 域" value="AI" />
+              </el-select>
+              <el-input v-model="auditFilter.operationType" placeholder="操作类型（可选）" clearable style="width: 180px" />
+              <el-date-picker
+                v-model="auditFilter.range"
+                type="daterange"
+                value-format="YYYY-MM-DD"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                style="width: 260px"
+              />
+              <el-button :icon="Refresh" @click="loadAudit">查询</el-button>
+            </div>
+            <span class="muted">共 {{ auditTotal }} 条</span>
+          </div>
 
-    <!-- 审计日志 -->
-    <template v-else>
-      <div class="row-between">
-        <div class="row">
-          <select v-model="auditFilter.service" class="filter">
-            <option value="">全部服务</option>
-            <option value="USER">用户域</option>
-            <option value="LINK">短链域</option>
-            <option value="AI">AI 域</option>
-          </select>
-          <input v-model="auditFilter.operationType" class="filter" placeholder="操作类型（可选）" />
-          <input v-model="auditFilter.startDate" type="date" class="date" />
-          <span class="muted">至</span>
-          <input v-model="auditFilter.endDate" type="date" class="date" />
-          <button class="btn btn-ghost btn-sm" type="button" @click="loadAudit">查询</button>
+          <el-alert
+            v-if="auditPartial"
+            type="warning"
+            show-icon
+            :closable="false"
+            :title="`部分服务不可用：${auditFailed.join('、')}，以下为已返回的部分结果`"
+          />
+
+          <el-card shadow="never" body-style="padding: 0">
+            <el-table v-loading="auditLoading" :data="auditRows" empty-text="该区间内没有审计记录">
+              <el-table-column label="服务" width="110">
+                <template #default="{ row }">
+                  <el-tag size="small" effect="plain">{{ serviceLabel[row.service] || row.service }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作人" width="100">
+                <template #default="{ row }"><span class="mono">{{ row.operatorId || '-' }}</span></template>
+              </el-table-column>
+              <el-table-column prop="operationType" label="操作类型" min-width="180" show-overflow-tooltip />
+              <el-table-column label="结果" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="row.result === 'SUCCESS' ? 'success' : 'danger'" size="small" effect="light">
+                    {{ row.result }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="时间" width="180">
+                <template #default="{ row }"><span class="muted">{{ formatDateTime(row.createdAt) }}</span></template>
+              </el-table-column>
+              <el-table-column label="TraceId" min-width="240">
+                <template #default="{ row }">
+                  <span class="mono muted ellipsis">{{ row.traceId || '-' }}</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
         </div>
-        <span class="muted">共 {{ auditTotal }} 条</span>
-      </div>
+      </el-tab-pane>
+    </el-tabs>
 
-      <div v-if="auditPartial" class="alert alert-error">
-        部分服务不可用：{{ auditFailed.join('、') }}，以下为已返回的部分结果。
-      </div>
-
-      <div class="card">
-        <div v-if="auditLoading" class="empty">加载中…</div>
-        <div v-else-if="!auditRows.length" class="empty">该区间内没有审计记录</div>
-        <table v-else>
-          <thead>
-            <tr>
-              <th style="width: 100px">服务</th>
-              <th style="width: 90px">操作人</th>
-              <th>操作类型</th>
-              <th style="width: 100px">结果</th>
-              <th style="width: 170px">时间</th>
-              <th style="width: 220px">TraceId</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(row, index) in auditRows" :key="`${row.traceId}-${index}`">
-              <td><span class="badge">{{ serviceLabel[row.service] || row.service }}</span></td>
-              <td class="mono">{{ row.operatorId || '-' }}</td>
-              <td>{{ row.operationType }}</td>
-              <td>
-                <span class="badge" :class="row.result === 'SUCCESS' ? 'badge-success' : 'badge-danger'">{{ row.result }}</span>
-              </td>
-              <td class="muted">{{ formatDateTime(row.createdAt) }}</td>
-              <td class="mono muted ellipsis">{{ row.traceId || '-' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
-
-    <!-- 用户角色弹窗 -->
-    <ModalDialog :open="roleModalOpen" title="分配角色" @close="roleModalOpen = false">
-      <div class="stack">
-        <p class="muted">用户：{{ roleModalUser?.username }}</p>
-        <label v-for="role in roles" :key="role.roleId" class="check">
-          <input v-model="selectedRoleCodes" type="checkbox" :value="role.roleCode" />
+    <el-dialog v-model="roleVisible" title="分配角色" width="480px">
+      <p class="muted">用户：{{ roleTarget?.username }}</p>
+      <el-checkbox-group v-model="selectedRoleCodes" class="stack">
+        <el-checkbox v-for="role in roles" :key="role.roleId" :value="role.roleCode">
           <span class="mono">{{ role.roleCode }}</span>
-          <span class="muted">{{ role.roleName }}</span>
-        </label>
-      </div>
+          <span class="muted"> · {{ role.roleName }}</span>
+        </el-checkbox>
+      </el-checkbox-group>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="roleModalOpen = false">取消</button>
-        <button class="btn" type="button" :disabled="savingRoles" @click="saveRoles">保存</button>
+        <el-button @click="roleVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingRole" @click="saveRoles">保存</el-button>
       </template>
-    </ModalDialog>
+    </el-dialog>
 
-    <!-- 角色权限弹窗 -->
-    <ModalDialog :open="permModalOpen" title="配置角色权限" width="620px" @close="permModalOpen = false">
-      <div class="stack">
-        <p class="muted">{{ permModalRole?.roleCode }} · {{ permModalRole?.roleName }}</p>
-        <div class="perm-grid">
-          <label v-for="perm in permissions" :key="perm.permissionId" class="check">
-            <input v-model="selectedPermIds" type="checkbox" :value="perm.permissionId" />
-            <span class="mono">{{ perm.permissionCode }}</span>
-          </label>
-        </div>
-      </div>
+    <el-dialog v-model="permVisible" title="配置角色权限" width="640px">
+      <p class="muted">{{ permTarget?.roleCode }} · {{ permTarget?.roleName }}</p>
+      <el-checkbox-group v-model="selectedPermIds" class="perm-grid">
+        <el-checkbox v-for="perm in permissions" :key="perm.permissionId" :value="perm.permissionId">
+          <span class="mono">{{ perm.permissionCode }}</span>
+        </el-checkbox>
+      </el-checkbox-group>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="permModalOpen = false">取消</button>
-        <button class="btn" type="button" :disabled="savingPerms" @click="savePerms">保存</button>
+        <el-button @click="permVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingPerm" @click="savePerms">保存</el-button>
       </template>
-    </ModalDialog>
-  </section>
+    </el-dialog>
+  </div>
 </template>
 
 <style scoped>
-.tabs {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface-2);
-  border-radius: 10px;
-  align-self: flex-start;
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.tabs button {
-  border: none;
-  background: transparent;
-  padding: 7px 16px;
-  border-radius: 8px;
-  color: var(--text-muted);
-}
-
-.tabs button.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
-}
-
-.search {
-  width: 220px;
-}
-
-.filter {
-  width: 150px;
-}
-
-.date {
-  width: 150px;
-}
-
-.role-chip {
+.role-tag {
   margin-right: 4px;
 }
 
-.check {
+.pager {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 8px;
+  justify-content: flex-end;
+  padding: 14px 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
-.check:hover {
-  background: var(--surface-2);
-}
-
-.check input {
-  width: 16px;
-  height: 16px;
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .perm-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 12px;
   max-height: 420px;
   overflow: auto;
+  gap: 2px 12px;
 }
 
 .ellipsis {
-  max-width: 200px;
+  display: inline-block;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

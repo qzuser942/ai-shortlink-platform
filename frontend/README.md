@@ -7,12 +7,14 @@ Vue 3 + TypeScript + Vite 实现的控制台，覆盖 SAD 16 定义的全部页�
 | 项 | 选择 | 说明 |
 | --- | --- | --- |
 | 框架 | Vue 3.5（`<script setup>`） | Composition API |
-| 构建 | Vite 6 | 开发态代理 `/api` 到 Gateway |
+| 构建 | Vite 6 | 开发态代理 `/api` 到 Gateway；vendor 分包 |
 | 语言 | TypeScript 5.7 | `npm run type-check` 无错误 |
+| UI 组件 | **Element Plus 2.14** + `@element-plus/icons-vue` | 表格/表单/弹窗/分页/消息提示统一用组件库，中文 locale |
+| 图表 | **ECharts 6**（按需引入 LineChart） | 趋势图，ResizeObserver 自适应 |
 | 路由 | vue-router 4 | history 模式，Nginx 做 SPA 回退 |
 | 状态 | Pinia 2 | 仅 auth store，业务状态留在页面 |
 | 请求 | axios | 统一解包 `success/code/message/data`，401 自动跳登录 |
-| 样式 | 原生 CSS + 设计变量 | 无 UI 组件库依赖，包体小 |
+| 主题 | Element Plus CSS 变量覆盖 | 主色 `#3b5bfd`，统一圆角与阴影 |
 
 ## 2. 目录结构
 
@@ -28,16 +30,16 @@ frontend/
     ├── api/http.ts           # 拦截器 + 统一解包 + ApiError
     ├── api/index.ts          # 按域划分的接口（auth/link/tag/analytics/ai/admin）
     ├── types.ts              # 与 OpenAPI 对齐的 DTO
-    ├── layouts/AppLayout.vue # 侧边导航 + 顶栏
-    ├── components/           # StatCard / TrendChart / ModalDialog
+    ├── layouts/AppLayout.vue # ElContainer + ElMenu 侧边导航 + ElDropdown 用户菜单
+    ├── components/TrendChart.vue # ECharts 封装（按需注册、自动 resize）
     ├── views/
-    │   ├── LoginView.vue
-    │   ├── RegisterView.vue
-    │   ├── DashboardView.vue # PV/UV/趋势/来源/设备
-    │   ├── LinksView.vue     # 列表、创建（幂等键）、编辑（乐观锁）、启停、删除
-    │   ├── AiChatView.vue    # 会话列表 + 对话
-    │   ├── ReportsView.vue   # 报告生成与查看
-    │   └── AdminView.vue     # 用户 / 角色权限 / 审计聚合
+    │   ├── LoginView.vue     # ElForm + 校验 + 图标前缀
+    │   ├── RegisterView.vue  # 二次密码一致性校验
+    │   ├── DashboardView.vue # ElStatistic + ECharts 趋势 + ElProgress 分布
+    │   ├── LinksView.vue     # ElTable + ElDialog + ElPagination（幂等键/乐观锁）
+    │   ├── AiChatView.vue    # 会话列表 + 气泡对话 + 快捷键发送
+    │   ├── ReportsView.vue   # ElTable + 日期区间 + 报告详情
+    │   └── AdminView.vue     # ElTabs：用户 / 角色权限 / 审计聚合
     ├── utils/date.ts
     └── styles/main.css
 ```

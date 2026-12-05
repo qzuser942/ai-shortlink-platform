@@ -1,58 +1,30 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import type { FormInstance, FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { Document, Plus, Refresh } from '@element-plus/icons-vue'
 import { aiApi } from '@/api'
-import ModalDialog from '@/components/ModalDialog.vue'
 import { daysAgo, formatDateTime, today } from '@/utils/date'
 import type { Report } from '@/types'
 
 const rows = ref<Report[]>([])
 const total = ref(0)
 const loading = ref(false)
-const error = ref('')
-const notice = ref('')
 
-const generateOpen = ref(false)
+const generateVisible = ref(false)
 const generating = ref(false)
-const form = reactive({ reportType: 'DAILY', startDate: daysAgo(6), endDate: today() })
+const formRef = ref<FormInstance>()
+const form = reactive({
+  reportType: 'DAILY',
+  range: [daysAgo(6), today()] as [string, string]
+})
+const rules: FormRules = {
+  reportType: [{ required: true, message: '请选择报告类型', trigger: 'change' }],
+  range: [{ required: true, message: '请选择统计区间', trigger: 'change' }]
+}
 
-const detailOpen = ref(false)
+const detailVisible = ref(false)
 const detail = ref<Report | null>(null)
-
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const data = await aiApi.reports(1, 30)
-    rows.value = data.records
-    total.value = data.total
-  } catch (err) {
-    error.value = (err as Error).message
-  } finally {
-    loading.value = false
-  }
-}
-
-async function generate() {
-  generating.value = true
-  error.value = ''
-  try {
-    const report = await aiApi.createReport({ ...form })
-    notice.value = '报告已生成'
-    generateOpen.value = false
-    detail.value = report
-    detailOpen.value = true
-    await load()
-  } catch (err) {
-    error.value = (err as Error).message
-  } finally {
-    generating.value = false
-  }
-}
-
-function openDetail(report: Report) {
-  detail.value = report
-  detailOpen.value = true
-}
 
 const typeLabel: Record<string, string> = {
   DAILY: '日报',
@@ -61,107 +33,166 @@ const typeLabel: Record<string, string> = {
   CUSTOM: '自定义'
 }
 
+async function load() {
+  loading.value = true
+  try {
+    const data = await aiApi.reports(1, 30)
+    rows.value = data.records
+    total.value = data.total
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function generate() {
+  if (!formRef.value) {
+    return
+  }
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) {
+    return
+  }
+  generating.value = true
+  try {
+    const report = await aiApi.createReport({
+      reportType: form.reportType,
+      startDate: form.range[0],
+      endDate: form.range[1]
+    })
+    ElMessage.success('报告已生成')
+    generateVisible.value = false
+    detail.value = report
+    detailVisible.value = true
+    await load()
+  } catch (err) {
+    ElMessage.error((err as Error).message)
+  } finally {
+    generating.value = false
+  }
+}
+
+function openDetail(report: Report) {
+  detail.value = report
+  detailVisible.value = true
+}
+
 onMounted(load)
 </script>
 
 <template>
-  <section class="stack">
-    <div class="row-between">
-      <span class="muted">共 {{ total }} 份报告 · 报告为同步生成，含统计事实与建议</span>
-      <button class="btn" type="button" @click="generateOpen = true">+ 生成报告</button>
-    </div>
-
-    <div v-if="error" class="alert alert-error">{{ error }}</div>
-    <div v-if="notice" class="alert alert-ok" @click="notice = ''">{{ notice }}</div>
-
-    <div class="card">
-      <div v-if="loading" class="empty">加载中…</div>
-      <div v-else-if="!rows.length" class="empty">暂无报告，点击右上角生成</div>
-      <table v-else>
-        <thead>
-          <tr>
-            <th style="width: 120px">类型</th>
-            <th>标题</th>
-            <th style="width: 100px">状态</th>
-            <th style="width: 170px">创建时间</th>
-            <th style="width: 90px">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.reportId">
-            <td><span class="badge badge-primary">{{ typeLabel[row.reportType] || row.reportType }}</span></td>
-            <td class="ellipsis">{{ row.title }}</td>
-            <td>
-              <span class="badge" :class="row.status === 'SUCCESS' ? 'badge-success' : 'badge-warning'">
-                {{ row.status === 'SUCCESS' ? '成功' : row.status }}
-              </span>
-            </td>
-            <td class="muted">{{ formatDateTime(row.createdAt) }}</td>
-            <td><button class="btn btn-ghost btn-sm" type="button" @click="openDetail(row)">查看</button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <ModalDialog :open="generateOpen" title="生成运营报告" @close="generateOpen = false">
-      <div class="stack">
-        <div class="field">
-          <label>报告类型</label>
-          <select v-model="form.reportType">
-            <option value="DAILY">日报</option>
-            <option value="WEEKLY">周报</option>
-            <option value="MONTHLY">月报</option>
-            <option value="CUSTOM">自定义</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>统计区间</label>
-          <div class="row">
-            <input v-model="form.startDate" type="date" />
-            <span class="muted">至</span>
-            <input v-model="form.endDate" type="date" />
-          </div>
-        </div>
-        <p class="muted">报告会先取 Analytics 的真实统计，再由模型生成解读；未配置 AI Key 时降级为统计概览。</p>
+  <div class="page">
+    <div class="page-toolbar">
+      <span class="muted">共 {{ total }} 份报告 · 同步生成，含统计事实与建议</span>
+      <div class="row">
+        <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+        <el-button type="primary" :icon="Plus" @click="generateVisible = true">生成报告</el-button>
       </div>
+    </div>
+
+    <el-card shadow="never" body-style="padding: 0">
+      <el-table v-loading="loading" :data="rows" empty-text="暂无报告，点击右上角生成">
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }">
+            <el-tag type="primary" effect="plain" size="small">{{ typeLabel[row.reportType] || row.reportType }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="title" label="标题" min-width="260" show-overflow-tooltip />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 'SUCCESS' ? 'success' : 'warning'" size="small" effect="light">
+              {{ row.status === 'SUCCESS' ? '成功' : row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="180">
+          <template #default="{ row }"><span class="muted">{{ formatDateTime(row.createdAt) }}</span></template>
+        </el-table-column>
+        <el-table-column label="操作" width="90">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" :icon="Document" @click="openDetail(row)">查看</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-dialog v-model="generateVisible" title="生成运营报告" width="520px" destroy-on-close>
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+        <el-form-item label="报告类型" prop="reportType">
+          <el-select v-model="form.reportType" style="width: 100%">
+            <el-option label="日报" value="DAILY" />
+            <el-option label="周报" value="WEEKLY" />
+            <el-option label="月报" value="MONTHLY" />
+            <el-option label="自定义" value="CUSTOM" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="统计区间" prop="range">
+          <el-date-picker
+            v-model="form.range"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="报告会先取 Analytics 的真实统计，再由模型生成解读；未配置 AI Key 时降级为统计概览。"
+        />
+      </el-form>
       <template #footer>
-        <button class="btn btn-ghost" type="button" @click="generateOpen = false">取消</button>
-        <button class="btn" type="button" :disabled="generating" @click="generate">
-          {{ generating ? '生成中…' : '生成' }}
-        </button>
+        <el-button @click="generateVisible = false">取消</el-button>
+        <el-button type="primary" :loading="generating" @click="generate">生成</el-button>
       </template>
-    </ModalDialog>
+    </el-dialog>
 
-    <ModalDialog :open="detailOpen" title="报告详情" width="720px" @close="detailOpen = false">
-      <div v-if="detail" class="stack">
-        <div class="row-between">
-          <h2>{{ detail.title }}</h2>
-          <span class="badge" :class="detail.status === 'SUCCESS' ? 'badge-success' : 'badge-warning'">{{ detail.status }}</span>
+    <el-dialog v-model="detailVisible" title="报告详情" width="760px">
+      <template v-if="detail">
+        <div class="detail-head">
+          <h3>{{ detail.title }}</h3>
+          <el-tag :type="detail.status === 'SUCCESS' ? 'success' : 'warning'" size="small">{{ detail.status }}</el-tag>
         </div>
-        <span class="muted">{{ formatDateTime(detail.createdAt) }}</span>
+        <p class="muted">{{ formatDateTime(detail.createdAt) }}</p>
         <pre class="report-body">{{ detail.content }}</pre>
-      </div>
-    </ModalDialog>
-  </section>
+      </template>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+  </div>
 </template>
 
 <style scoped>
-.ellipsis {
-  max-width: 460px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-head h3 {
+  margin: 0;
+  font-size: 17px;
 }
 
 .report-body {
-  margin: 0;
+  margin: 8px 0 0;
   padding: 14px;
-  background: var(--surface-2);
+  background: var(--el-fill-color-light);
   border-radius: 10px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: var(--font);
+  font-family: inherit;
   font-size: 13.5px;
-  line-height: 1.7;
+  line-height: 1.75;
 }
 </style>

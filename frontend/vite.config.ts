@@ -22,6 +22,16 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 900
+    chunkSizeWarningLimit: 1300,
+    rollupOptions: {
+      output: {
+        // 拆出稳定的第三方包，利用浏览器长期缓存；业务代码变更不影响 vendor 哈希
+        manualChunks: {
+          'vendor-vue': ['vue', 'vue-router', 'pinia'],
+          'vendor-element': ['element-plus', '@element-plus/icons-vue'],
+          'vendor-echarts': ['echarts']
+        }
+      }
+    }
   }
 })
