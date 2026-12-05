@@ -68,7 +68,7 @@ public class RbacAdminController {
         return Result.ok(rbacAdminService.listPermissions());
     }
 
-    @PutMapping("/roles/{roleId}/permissions")
+    @PostMapping("/roles/{roleId}/permissions")
     public Result<RoleView> assignPermissions(@PathVariable Long roleId,
                                               @RequestBody AssignPermissionsRequest request) {
         requireAdmin();

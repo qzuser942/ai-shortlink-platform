@@ -81,7 +81,7 @@ public class LinkController {
         return Result.ok(Map.of("disabled", true));
     }
 
-    @PostMapping("/{linkId}/tags")
+    @PutMapping("/{linkId}/tags")
     public Result<Map<String, Boolean>> attachTags(@PathVariable Long linkId,
                                                    @RequestBody AttachTagsRequest request) {
         linkAppService.attachTags(UserContext.requireUserId(), linkId, request.tagIds());
