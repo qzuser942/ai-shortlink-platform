@@ -1,0 +1,83 @@
+server:
+  port: ${SERVER_PORT:8085}
+  tomcat:
+    connection-timeout: 30s
+spring:
+  application:
+    name: ai-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    # 配置中心（SAD 3.1/22.2）：Nacos 集中配置 + 环境变量兜底。
+    # optional: 前缀保证 Nacos 不可用时仍能以本地默认值启动，不阻断可用性。
+    import: optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        file-extension: yaml
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_ai?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:aislp_ai}
+    password: ${MYSQL_PASSWORD:aislp}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 与 deploy/mysql/*.sql 共存：库已由初始化脚本建表时打基线，后续版本照常增量执行
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 1000ms
+  ai:
+    openai:
+      base-url: ${AI_BASE_URL:https://api.openai.com}
+      api-key: ${AI_API_KEY:sk-change-me}
+      chat:
+        options:
+          model: ${AI_MODEL:gpt-4o-mini}
+          temperature: 0.2
+          max-tokens: 2048
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+app:
+  security:
+    service-token: ${SERVICE_TOKEN:change-me-service-token}
+  ai:
+    request-timeout-ms: ${AI_TIMEOUT_MS:15000}
+    first-token-timeout-ms: 5000
+    daily-quota-per-user: ${AI_DAILY_QUOTA:200}
+    user-rate-per-minute: 10
+    suggestion-ttl-minutes: 30
+    max-context-messages: 20
+    tool-whitelist: createLinkDraft,createShortLink,getLinkDetail,listUserLinks,getAnalyticsOverview,getVisitTrend,getTrafficSources,getDeviceDistribution
+  retention:
+    ai-conversation-days: ${RETENTION_AI_CONVERSATION_DAYS:90}
+    ai-request-log-days: ${RETENTION_AI_REQUEST_LOG_DAYS:180}
+  services:
+    link: link-service
+    analytics: analytics-service
+    user: user-service
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+logging:
+  level:
+    root: INFO
+    com.aislp: INFO
