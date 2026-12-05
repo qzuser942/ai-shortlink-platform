@@ -111,6 +111,18 @@ public class AiRepository {
                 """, messageId, conversationId, suggestionId, structuredJson, sequence);
     }
 
+    public void insertTokenUsage(String callId, String requestId, Long userId, String provider,
+                                 String modelName, int promptTokens, int completionTokens,
+                                 int totalTokens, java.math.BigDecimal estimatedCost) {
+        jdbcTemplate.update("""
+                INSERT INTO ai_token_usage
+                    (call_id, request_id, user_id, provider, model_name,
+                     prompt_tokens, completion_tokens, total_tokens, estimated_cost, currency)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD')
+                """, callId, requestId, userId, provider, modelName,
+                promptTokens, completionTokens, totalTokens, estimatedCost);
+    }
+
     public void insertReport(String reportId, Long userId, String reportType, String title,
                              String periodStart, String periodEnd, String sourceData,
                              String content, String status, String modelName) {

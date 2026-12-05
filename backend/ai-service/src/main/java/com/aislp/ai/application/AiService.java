@@ -64,6 +64,12 @@ public class AiService {
     @Value("${app.ai.max-context-messages:20}")
     private int maxContextMessages;
 
+    @Value("${app.ai.price-per-1k-input:0.00015}")
+    private java.math.BigDecimal promptPricePer1k;
+
+    @Value("${app.ai.price-per-1k-output:0.0006}")
+    private java.math.BigDecimal completionPricePer1k;
+
     public AiService(AiRepository repository, ChatClient.Builder builder,
                      StringRedisTemplate redisTemplate, ObjectMapper objectMapper,
                      LinkInternalClient linkInternalClient,
@@ -108,19 +114,23 @@ public class AiService {
 
         appendUserMessage(conversationId, request.content());
         long start = System.currentTimeMillis();
+        String requestId = newRequestId();
         String answer;
+        org.springframework.ai.chat.model.ChatResponse response;
         try {
-            answer = chatClient.prompt().system(SYSTEM_PROMPT)
-                    .user(request.content()).call().content();
+            response = chatClient.prompt().system(SYSTEM_PROMPT)
+                    .user(request.content()).call().chatResponse();
+            answer = response.getResult().getOutput().getText();
         } catch (Exception ex) {
-            repository.insertRequestLog(newRequestId(), userId, conversationId, null, "MODEL",
+            repository.insertRequestLog(requestId, userId, conversationId, null, "MODEL",
                     modelName, "FAILURE", System.currentTimeMillis() - start,
                     ErrorCode.AI_MODEL_UNAVAILABLE.code(), TraceContext.current());
             log.warn("模型调用失败", ex);
             throw new BizException(ErrorCode.AI_MODEL_UNAVAILABLE, "AI 模型暂不可用");
         }
-        repository.insertRequestLog(newRequestId(), userId, conversationId, null, "MODEL",
+        repository.insertRequestLog(requestId, userId, conversationId, null, "MODEL",
                 modelName, "SUCCESS", System.currentTimeMillis() - start, null, TraceContext.current());
+        recordUsage(requestId, userId, response);
         appendAssistantMessage(conversationId, answer);
         return new ChatResponse(conversationId, answer, modelName);
     }
@@ -250,6 +260,30 @@ public class AiService {
     public ReportView getReport(Long userId, String reportId) {
         return repository.findReport(reportId, userId)
                 .orElseThrow(() -> new BizException(ErrorCode.RESOURCE_NOT_FOUND, "报告不存在"));
+    }
+
+    /**
+     * Token 用量与费用（DB 9.5）：单价来自配置，默认按 gpt-4o-mini 量级估算，可按供应商替换。
+     */
+    private void recordUsage(String requestId, Long userId,
+                             org.springframework.ai.chat.model.ChatResponse response) {
+        try {
+            org.springframework.ai.chat.metadata.Usage usage = response.getMetadata().getUsage();
+            int promptTokens = usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
+            int completionTokens = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
+            int totalTokens = usage.getTotalTokens() == null
+                    ? promptTokens + completionTokens : usage.getTotalTokens();
+            java.math.BigDecimal cost = java.math.BigDecimal.valueOf(promptTokens / 1000.0)
+                    .multiply(promptPricePer1k)
+                    .add(java.math.BigDecimal.valueOf(completionTokens / 1000.0)
+                            .multiply(completionPricePer1k))
+                    .setScale(8, java.math.RoundingMode.HALF_UP);
+            repository.insertTokenUsage("call_" + UUID.randomUUID().toString().replace("-", ""),
+                    requestId, userId, "openai", modelName, promptTokens, completionTokens,
+                    totalTokens, cost);
+        } catch (Exception ex) {
+            log.debug("Token 用量记录失败 requestId={}", requestId, ex);
+        }
     }
 
     private void appendUserMessage(String conversationId, String content) {
