@@ -1,7 +1,10 @@
 **/target/
+**/node_modules/
+**/dist/
 **/.git/
 **/.idea/
 **/.vscode/
 docs/
 *.md
 !README.md
+!frontend/README.md

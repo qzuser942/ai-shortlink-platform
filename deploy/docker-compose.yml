@@ -259,12 +259,14 @@ services:
     networks: [backend, data, monitor]
 
   nginx:
-    image: nginx:1.27-alpine
+    # 前端（Vue3）+/api 反代：多阶段构建，产物与 nginx.conf 一并打进镜像
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+    image: aislp/frontend:1.0.0
     container_name: aislp-nginx
     ports:
       - "${NGINX_HOST_PORT:-80}:80"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - gateway
       - redirect-service
