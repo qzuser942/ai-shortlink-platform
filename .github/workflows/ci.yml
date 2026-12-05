@@ -63,13 +63,24 @@ jobs:
           path: artifacts
 
       - name: 启动并探活
+        env:
+          JWT_SECRET: ci-only-jwt-secret-at-least-32-bytes-long
+          SERVICE_TOKEN: ci-only-service-token
         run: |
           JAR=$(find artifacts -type f -name "aislp-gateway-*.jar" -not -name "*.original" | head -1)
           echo "jar=$JAR"
           java -jar "$JAR" --server.port=18080 --spring.cloud.nacos.discovery.enabled=false > gateway.log 2>&1 &
+
+          # 判定标准：Spring 上下文完整启动（不依赖 Redis/Nacos 等外部依赖的健康状态）
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:18080/actuator/health | grep -q '"status":"UP"'; then
-              echo "gateway UP"; exit 0
+            if grep -q "Started GatewayApplication" gateway.log; then
+              echo "---- gateway started ----"
+              curl -s -o /dev/null -w "liveness=%{http_code}\n" \
+                http://127.0.0.1:18080/actuator/health/liveness || true
+              exit 0
+            fi
+            if grep -q "APPLICATION FAILED TO START" gateway.log; then
+              break
             fi
             sleep 2
           done
@@ -94,6 +105,9 @@ jobs:
 
       - name: POM / SQL 同源 / 覆盖度 / 账号 / 编排
         run: python scripts/check_workspace.py
+
+      - name: 密钥与个人信息扫描
+        run: python scripts/check_secrets.py
 
   image:
     name: 镜像构建 (${{ matrix.service }})
