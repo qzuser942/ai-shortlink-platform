@@ -28,6 +28,7 @@ public class InternalUserController {
 
     private final UserAccountService userAccountService;
     private final JwtTokenService jwtTokenService;
+    private final com.aislp.user.application.service.AuditLogService auditLogService;
 
     @GetMapping("/users/{userId}/status")
     public Result<UserStatusResponse> status(@PathVariable Long userId) {
@@ -37,6 +38,19 @@ public class InternalUserController {
     @GetMapping("/users/{userId}/permissions")
     public Result<List<String>> permissions(@PathVariable Long userId) {
         return Result.ok(userAccountService.permissions(userId));
+    }
+
+    @GetMapping("/audit-logs")
+    public com.aislp.core.api.Result<com.aislp.core.api.PageResult<java.util.Map<String, Object>>> auditLogs(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String operationType,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long operatorId,
+            @org.springframework.web.bind.annotation.RequestParam java.time.OffsetDateTime startTime,
+            @org.springframework.web.bind.annotation.RequestParam java.time.OffsetDateTime endTime,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "1") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "20") int size) {
+        return Result.ok(auditLogService.query(operationType, operatorId,
+                startTime == null ? null : startTime.toLocalDateTime(),
+                endTime == null ? null : endTime.toLocalDateTime(), page, size));
     }
 
     @PostMapping("/auth/token/validate")

@@ -53,6 +53,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final JwtProperties jwtProperties;
+    private final AuditLogService auditLogService;
 
     @Transactional
     public MeResponse register(RegisterRequest request) {
@@ -82,6 +83,8 @@ public class AuthService {
             relation.setRoleId(role.getId());
             userRoleMapper.insert(relation);
         }
+        auditLogService.record(user.getId(), "USER_REGISTER", true,
+                java.util.Map.of("username", user.getUsername()));
         return buildMe(user);
     }
 
@@ -91,11 +94,17 @@ public class AuthService {
                 .and(w -> w.eq(SysUser::getUsername, account).or().eq(SysUser::getEmail, account))
                 .last("limit 1"));
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            auditLogService.record(null, "USER_LOGIN", false,
+                    java.util.Map.of("account", account, "reason", "INVALID_CREDENTIALS"));
             throw new BizException(ErrorCode.INVALID_CREDENTIALS, "账号或密码不正确");
         }
         if (!STATUS_NORMAL.equals(user.getStatus())) {
+            auditLogService.record(user.getId(), "USER_LOGIN", false,
+                    java.util.Map.of("reason", "USER_DISABLED"));
             throw new BizException(ErrorCode.USER_DISABLED, "账号已被禁用");
         }
+        auditLogService.record(user.getId(), "USER_LOGIN", true,
+                java.util.Map.of("account", account));
         return issueTokens(user);
     }
 
@@ -119,6 +128,7 @@ public class AuthService {
         record.setRevoked(1);
         record.setLastUsedAt(LocalDateTime.now());
         refreshTokenMapper.updateById(record);
+        auditLogService.record(record.getUserId(), "USER_LOGOUT", true, java.util.Map.of());
     }
 
     public MeResponse me(Long userId) {
