@@ -220,6 +220,12 @@ public class LinkAppService {
         writeOutbox(link, "STATUS_CHANGED");
     }
 
+    @Transactional
+    public void attachTags(Long userId, Long linkId, List<Long> tagIds) {
+        requireOwned(userId, linkId);
+        bindTags(linkId, userId, tagIds);
+    }
+
     public List<Long> tagIdsOf(Long linkId) {
         return relationMapper.selectList(new LambdaQueryWrapper<SlLinkTagRelation>()
                         .eq(SlLinkTagRelation::getLinkId, linkId))

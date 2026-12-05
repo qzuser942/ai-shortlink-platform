@@ -84,7 +84,7 @@ public class LinkController {
     @PostMapping("/{linkId}/tags")
     public Result<Map<String, Boolean>> attachTags(@PathVariable Long linkId,
                                                    @RequestBody AttachTagsRequest request) {
-        linkAppService.detail(UserContext.requireUserId(), linkId);
+        linkAppService.attachTags(UserContext.requireUserId(), linkId, request.tagIds());
         return Result.ok(Map.of("attached", true));
     }
 }
