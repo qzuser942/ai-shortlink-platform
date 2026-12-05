@@ -171,7 +171,7 @@ POM / SQL 同源 / 端点覆盖 / 配置字典 / 数据源账号 / 编排挂载�
 | 契约与一致性 | 四个 Python 自检脚本（含密钥/PII、前端调用比对） | 同上 `contract` job |
 | 网关冒烟 | 复用构建产物启动 Gateway，等待 `Started GatewayApplication` | 同上 `smoke` job |
 | 镜像构建 | `deploy/Dockerfile` / `Dockerfile.runtime` / `Dockerfile.frontend` | 同上 `image` job |
-| 全栈 E2E | `docker compose up` + `smoke-test.sh`（手动触发） | `.github/workflows/e2e.yml` |
+| 全栈 E2E | `docker compose up` → `beta-seed.sh`（校验 302/410）→ `smoke-test.sh`（手动触发） | `.github/workflows/e2e.yml` |
 | 部署 | `docker compose up -d`（全栈）+ 健康检查脚本 | `deploy/`、`scripts/` |
 
 门禁：三个 job 全绿才合入 `main`。测试代码随编码同步补齐（用例映射见 `docs/testing/testing.md`）。

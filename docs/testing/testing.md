@@ -104,6 +104,8 @@ scripts/beta-seed.sh      # 创建 Beta 管理员 + 3 条演示链，打印账�
 
 脚本会：注册 `beta-admin-<时间戳>@example.com` → 写入 `ROLE_ADMIN` → 创建「生效 / 禁用」两条演示链 → 输出可直接发给测试同学的账号信息。
 
+CI 的手动 `e2e` workflow 也执行同一脚本（`BETA_SEED_OUT` 写入临时文件，口令经 `::add-mask::` 屏蔽），并额外断言：生效链返回 **302**、禁用链返回 **410**，随后再跑 `smoke-test.sh` 的 8 步链路。
+
 **Beta 观察点（按优先级）**
 
 | # | 观察项 | 通过标准 |
