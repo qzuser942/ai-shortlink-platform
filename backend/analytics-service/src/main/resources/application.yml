@@ -19,7 +19,7 @@ spring:
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_analytics?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:aislp_analytics}
-    password: ${MYSQL_PASSWORD:aislp}
+    password: ${MYSQL_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 15
@@ -34,7 +34,7 @@ spring:
     host: ${RABBITMQ_HOST:127.0.0.1}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
+    password: ${RABBITMQ_PASSWORD}
     listener:
       simple:
         acknowledge-mode: manual
@@ -47,11 +47,11 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 app:
   security:
-    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    service-token: ${SERVICE_TOKEN}
   analytics:
     stat-zone: ${STAT_ZONE:Asia/Shanghai}
-    visitor-hmac-secret: ${VISITOR_HMAC_SECRET:change-me-daily-rotated-secret}
-    ip-hmac-secret: ${IP_HMAC_SECRET:change-me-ip-secret}
+    visitor-hmac-secret: ${VISITOR_HMAC_SECRET}
+    ip-hmac-secret: ${IP_HMAC_SECRET}
     max-batch-link-ids: 100
     top-links-limit: 10
   mq:

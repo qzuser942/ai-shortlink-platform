@@ -22,19 +22,22 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       - --default-time-zone=+00:00
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      # 口令一律来自 .env，缺失时直接失败（不提供弱默认值）
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD 必填}
+      MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD 必填}
       TZ: UTC
     ports:
       - "3306:3306"
     volumes:
       - aislp-mysql-data:/var/lib/mysql
       - ./mysql/00-create-databases.sql:/docker-entrypoint-initdb.d/00-create-databases.sql:ro
+      - ./mysql/05-create-app-users.sh:/docker-entrypoint-initdb.d/05-create-app-users.sh:ro
       - ./mysql/user.sql:/docker-entrypoint-initdb.d/10-user.sql:ro
       - ./mysql/link.sql:/docker-entrypoint-initdb.d/20-link.sql:ro
       - ./mysql/analytics.sql:/docker-entrypoint-initdb.d/30-analytics.sql:ro
       - ./mysql/ai.sql:/docker-entrypoint-initdb.d/40-ai.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:?}"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -60,7 +63,7 @@ services:
     container_name: aislp-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD 必填}
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -106,7 +109,8 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       NACOS_ADDR: nacos:8848
       REDIS_HOST: redis
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-env-please-32bytes-min}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 必填（≥32 字节）}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN 必填}
       TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
     depends_on:
       redis: {condition: service_healthy}
@@ -128,9 +132,10 @@ services:
       NACOS_ADDR: nacos:8848
       MYSQL_HOST: mysql
       MYSQL_USER: aislp_user
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD 必填}
       REDIS_HOST: redis
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-env-please-32bytes-min}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 必填（≥32 字节）}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN 必填}
       TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
     depends_on:
       mysql: {condition: service_healthy}
@@ -152,12 +157,13 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       NACOS_ADDR: nacos:8848
       MYSQL_HOST: mysql
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN 必填}
       MYSQL_USER: aislp_link
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD 必填}
       REDIS_HOST: redis
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD 必填}
       SHORTLINK_BASE_URL: ${SHORTLINK_BASE_URL:-https://s.example.com}
       TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
     depends_on:
@@ -180,10 +186,11 @@ services:
       <<: *infra-env
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       NACOS_ADDR: nacos:8848
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN 必填}
       REDIS_HOST: redis
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD 必填}
       SHORTLINK_BASE_URL: ${SHORTLINK_BASE_URL:-https://s.example.com}
       TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
     depends_on:
@@ -205,14 +212,15 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       NACOS_ADDR: nacos:8848
       MYSQL_HOST: mysql
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN 必填}
       MYSQL_USER: aislp_analytics
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD 必填}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD 必填}
       STAT_ZONE: ${STAT_ZONE:-Asia/Shanghai}
-      VISITOR_HMAC_SECRET: ${VISITOR_HMAC_SECRET:-change-me-daily-rotated-secret}
-      IP_HMAC_SECRET: ${IP_HMAC_SECRET:-change-me-ip-secret}
+      VISITOR_HMAC_SECRET: ${VISITOR_HMAC_SECRET:?VISITOR_HMAC_SECRET 必填}
+      IP_HMAC_SECRET: ${IP_HMAC_SECRET:?IP_HMAC_SECRET 必填}
       TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
     depends_on:
       mysql: {condition: service_healthy}
@@ -234,11 +242,12 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       NACOS_ADDR: nacos:8848
       MYSQL_HOST: mysql
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?SERVICE_TOKEN 必填}
       MYSQL_USER: aislp_ai
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-aislp}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD 必填}
       REDIS_HOST: redis
       AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com}
-      AI_API_KEY: ${AI_API_KEY:-sk-change-me}
+      AI_API_KEY: ${AI_API_KEY:?AI_API_KEY 必填（非 AI 联调可填占位值 sk-dummy）}
       AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
       TRACE_SAMPLING: ${TRACE_SAMPLING:-0.1}
     depends_on:

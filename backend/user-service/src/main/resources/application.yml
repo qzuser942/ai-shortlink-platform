@@ -19,7 +19,7 @@ spring:
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_user?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:aislp_user}
-    password: ${MYSQL_PASSWORD:aislp}
+    password: ${MYSQL_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 10
@@ -46,9 +46,10 @@ mybatis-plus:
       logic-not-delete-value: 0
 app:
   security:
-    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    # 敏感项一律环境变量注入，代码与镜像中不保留默认值
+    service-token: ${SERVICE_TOKEN}
     jwt:
-      secret: ${JWT_SECRET:change-me-in-env-please-32bytes-min}
+      secret: ${JWT_SECRET}
       issuer: aislp
       access-token-ttl-seconds: 1800
       refresh-token-ttl-seconds: 604800

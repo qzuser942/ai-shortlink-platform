@@ -59,9 +59,10 @@ spring:
       timeout: 1000ms
 app:
   security:
-    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    # 敏感项一律环境变量注入，代码与镜像中不保留默认值
+    service-token: ${SERVICE_TOKEN}
     jwt:
-      secret: ${JWT_SECRET:change-me-in-env-please-32bytes-min}
+      secret: ${JWT_SECRET}
       issuer: aislp
     user-status-cache-ttl-seconds: 1800
   rate-limit:

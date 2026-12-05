@@ -27,7 +27,7 @@ spring:
     host: ${RABBITMQ_HOST:127.0.0.1}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
+    password: ${RABBITMQ_PASSWORD}
     publisher-confirm-type: correlated
     listener:
       simple:
@@ -35,7 +35,7 @@ spring:
         prefetch: 20
 app:
   security:
-    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    service-token: ${SERVICE_TOKEN}
   redirect:
     base-url: ${SHORTLINK_BASE_URL:https://s.example.com}
     cache-key-prefix: 'sl:link:'

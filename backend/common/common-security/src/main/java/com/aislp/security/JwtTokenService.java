@@ -29,9 +29,12 @@ public class JwtTokenService {
 
     public JwtTokenService(JwtProperties properties) {
         this.properties = properties;
+        if (properties.getSecret() == null || properties.getSecret().isBlank()) {
+            throw new IllegalStateException("环境变量 JWT_SECRET 未配置");
+        }
         byte[] bytes = properties.getSecret().getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
-            throw new IllegalStateException("app.security.jwt.secret 至少 32 字节");
+            throw new IllegalStateException("JWT_SECRET 至少 32 字节");
         }
         this.key = Keys.hmacShaKeyFor(bytes);
     }

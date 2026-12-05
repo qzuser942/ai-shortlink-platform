@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.security.jwt")
 public class JwtProperties {
 
-    private String secret = "change-me-in-env-please-32bytes-min";
+    /** 必须由环境变量 JWT_SECRET 注入，代码与镜像中不保留默认密钥。 */
+    private String secret;
     private String issuer = "aislp";
     private long accessTokenTtlSeconds = 1800L;
     private long refreshTokenTtlSeconds = 604800L;

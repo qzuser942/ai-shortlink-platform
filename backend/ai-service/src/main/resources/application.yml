@@ -21,7 +21,7 @@ spring:
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_ai?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:aislp_ai}
-    password: ${MYSQL_PASSWORD:aislp}
+    password: ${MYSQL_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 10
@@ -42,7 +42,7 @@ spring:
   ai:
     openai:
       base-url: ${AI_BASE_URL:https://api.openai.com}
-      api-key: ${AI_API_KEY:sk-change-me}
+      api-key: ${AI_API_KEY}
       chat:
         options:
           model: ${AI_MODEL:gpt-4o-mini}
@@ -53,7 +53,7 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 app:
   security:
-    service-token: ${SERVICE_TOKEN:change-me-service-token}
+    service-token: ${SERVICE_TOKEN}
   ai:
     request-timeout-ms: ${AI_TIMEOUT_MS:15000}
     first-token-timeout-ms: 5000
