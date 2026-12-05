@@ -135,10 +135,81 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 
 ---
 
-## 7. 进入编码的第一周动作
+## 7. 代码实现状态（本轮落地）
 
-1. 按 DDD 13 章在 6 个服务建四层包骨架（`interfaces/application/domain/infrastructure`）。
-2. `common-web` 落地统一响应 + 全局异常 + 服务身份过滤器；`common-security` 落地 JWT。
-3. user-service 先做注册/登录/刷新（TC-001~003），跑通 Flyway V1+V2 与 RBAC 数据。
-4. link-service 做创建/详情/更新（含乐观锁与幂等键），验证 Outbox 同事务写入。
-5. 每个服务完成后同步补契约测试，保持 `check_contracts.py` 与 springdoc 输出一致。
+### 7.1 已实现并通过编译
+
+| 模块 | 已实现能力 | 关键类 |
+| --- | --- | --- |
+| common-core | 统一响应、错误码、分页、TraceId、可信用户上下文 | `Result`、`ErrorCode`、`BizException`、`TraceContext`、`UserContext` |
+| common-web | 全局异常、TraceId 过滤器、`X-Service-Token` 校验、用户上下文注入 | `GlobalExceptionHandler`、`ServiceIdentityFilter`、`UserContextFilter` |
+| common-security | JWT 签发/校验、认证过滤器、无状态 SecurityFilterChain、BCrypt | `JwtTokenService`、`JwtAuthenticationFilter`、`SecurityConfig` |
+| gateway | JWT 鉴权、删除伪造头、注入 `X-User-Id/X-User-Roles/X-Trace-Id`、路由 StripPrefix | `JwtAuthGlobalFilter` |
+| user-service | 注册/登录/刷新/注销/me、资料修改、改密、内部状态与权限、RBAC V2 初始数据 | `AuthService`、`UserAccountService`、3 个 Controller |
+| link-service | 创建/列表/详情/更新/删除/启停、标签、风险复核、管理员封禁、内部解析与创建、Outbox 发布 | `LinkAppService`、`OutboxPublisher`、4 个 Controller |
+| redirect-service | 短码解析、302、缓存（300s+抖动）、负缓存、有界队列投递访问事件、缓存失效消费 | `RedirectController`、`RedirectCacheService`、`VisitEventPublisher` |
+| analytics-service | 事件幂等消费、PV/UV/来源/设备聚合、7 个统计端点、3 个内部端点 | `VisitEventConsumer`、`AnalyticsQueryService` |
+| ai-service | 会话 CRUD、对话（同步 + SSE 流式）、创建建议、确认创建、统计问答、运营报告 | `AiService`、`AiRepository`、2 个 Controller |
+
+### 7.2 尚未实现的契约点（不影响编译与启动，影响端到端验收）
+
+| 缺口 | 说明 | 建议归属 |
+| --- | --- | --- |
+| 网关审计聚合 `GET /api/v1/admin/audit-logs` | 契约与 SAD 4.1.4 已定义，Gateway 尚未实现扇出控制器 | 下一迭代（约 0.5 天） |
+| 网关限流 | 配置项齐备（`app.rate-limit.*`），未接 Redis 令牌桶过滤器 | 下一迭代 |
+| RBAC 管理端 | `/admin/users`、`/roles`、`/permissions` 未实现（角色/权限表与初始化数据已就绪） | 下一迭代 |
+| 审计落库 | `sys_audit_log`、`sl_link_audit_log` 未写入；link 内部审计接口返回空页 | 下一迭代 |
+| Token 用量与费用 | `ai_token_usage` 未写入（报告与对话可正常使用） | 下一迭代 |
+| 全链路幂等 | 仅短链创建、AI 确认创建有幂等键；启停/改密等未覆盖 | 按需 |
+
+> 设计文档与契约均未修改，缺口属"实现未完成"，不是"文档不一致"。
+
+## 8. CI/CD 如何真正跑起来
+
+当前状态：流水线**定义已完成**（`.github/workflows/ci.yml`），但不会自动执行——GitHub Actions 只在**远程仓库收到 push / PR** 时触发。
+
+启用步骤（一次性，约 5 分钟）：
+
+```bash
+# 1. 在 GitHub 创建空仓库（不要勾选 README）
+git remote add origin git@github.com:<your-org>/ai-shortlink-platform.git
+git branch -M main
+git push -u origin main
+
+# 2. 打开仓库 Settings → Actions → General，确认允许 Actions
+# 3. 可选：Settings → Secrets and variables → Actions 添加 AI_API_KEY
+#    （不加也能过 CI：构建与冒烟都不依赖真实 Key）
+# 4. 建议开启分支保护：main 要求 build / smoke / contract 三个 job 通过
+```
+
+推送后自动执行四个 job：
+| job | 内容 | 失败影响 |
+| --- | --- | --- |
+| `build` | JDK 21 + `mvn -B -ntp verify` + 归档 jar | 阻断合入 |
+| `smoke` | 启动 gateway 并探活 `/actuator/health` | 阻断合入（可捕获配置类启动失败） |
+| `contract` | 两个 Python 自检脚本 | 阻断合入 |
+| `image` | 6 个部署单元镜像构建（仅 push 触发，不推送仓库） | 不阻断，发现问题 |
+
+非 GitHub 平台：`ci.yml` 的四个 job 可直接映射到 Jenkins/GitLab CI，命令本身与平台无关。
+
+## 9. 进入测试阶段的入口
+
+```bash
+# 0. 启动 Docker Desktop（当前环境守护进程未运行，这一步必须先做）
+cp .env.example .env          # 填 JWT_SECRET / SERVICE_TOKEN / AI_API_KEY
+scripts/start.sh              # 全栈构建启动 + 等待健康检查
+scripts/health-check.sh       # 6 个服务应为 UP
+
+# 1. 注册 → 登录 → 建链 → 跳转（最小冒烟）
+curl -s -X POST localhost/api/v1/auth/register -H 'Content-Type: application/json' \
+  -d '{"username":"tester","email":"tester@example.com","password":"Passw0rd!"}'
+curl -s -X POST localhost/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"account":"tester","password":"Passw0rd!"}'
+# 取 accessToken 后：
+curl -s -X POST localhost/api/v1/links -H "Authorization: Bearer $TOKEN" \
+  -H 'Idempotency-Key: 0123456789abcdef' -H 'Content-Type: application/json' \
+  -d '{"originalUrl":"https://example.com/a"}'
+curl -i localhost/<shortCode>
+```
+
+首个测试迭代应优先补的用例：TC-001~003（注册/登录/刷新）、TC-008~012（建链/乐观锁/删除）、TC-013~015（跳转 404/410）、TC-019~021（PV/UV 口径）。用例映射见 `docs/testing/testing.md`。

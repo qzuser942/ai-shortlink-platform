@@ -150,7 +150,8 @@ POM 结构 / SQL 同源 / OpenAPI 覆盖度 / 配置字典 / 数据源账号 / �
 
 ## 8. 已知边界
 
-- **代码**：仅启动类与配置，Controller/Application/Domain/Repository 待编码（按 DDD 13 章包结构）。
+- **代码**：主链路已实现（认证、短链 CRUD、跳转、统计消费与查询、AI 对话/建议/报告）。尚未实现：网关审计聚合、网关限流、RBAC 管理端、审计落库、Token 用量。清单见 `docs/DELIVERY-CHECKLIST.md` 7.2。
 - **测试**：`src/test` 尚未建立；CI 已就位，首个用例落地即生效。
-- **AI**：无有效 `AI_API_KEY` 时 ai-service 的模型调用会失败，需要 Mock profile 或真实 Key。
+- **AI**：无有效 `AI_API_KEY` 时 ai-service 的模型调用会降级为 503，需要 Mock profile 或真实 Key。
 - **前端**：按 D-02 延后到 V1.1。
+- **运行**：完整联调需 Docker Desktop 运行中（`scripts/start.sh`）。
