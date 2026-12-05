@@ -1,0 +1,94 @@
+server:
+  port: ${SERVER_PORT:8082}
+spring:
+  application:
+    name: link-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    # 配置中心（SAD 3.1/22.2）：Nacos 集中配置 + 环境变量兜底。
+    # optional: 前缀保证 Nacos 不可用时仍能以本地默认值启动，不阻断可用性。
+    import: optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        file-extension: yaml
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/shortlink_link?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:aislp_link}
+    password: ${MYSQL_PASSWORD:aislp}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 3
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 与 deploy/mysql/*.sql 共存：库已由初始化脚本建表时打基线，后续版本照常增量执行
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 1000ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+app:
+  security:
+    service-token: ${SERVICE_TOKEN:change-me-service-token}
+  link:
+    url-max-length: 2048
+    default-page-size: 20
+    max-page-size: 100
+  shortcode:
+    auto-length: 7
+    custom-min-length: 4
+    custom-max-length: 16
+    conflict-retry: 5
+    reserved-words: api,admin,internal,health,actuator,static,assets,login,register,favicon.ico
+  redirect:
+    base-url: ${SHORTLINK_BASE_URL:https://s.example.com}
+  outbox:
+    publish-retry-max: 5
+    batch-size: 100
+    fixed-delay-ms: 2000
+  mq:
+    exchange-event: link.event.exchange
+    exchange-cache: link.cache.exchange
+    routing-cache-invalidate: link.cache.invalidate
+    queue-cache: link.cache.queue
+  retention:
+    outbox-published-days: ${RETENTION_OUTBOX_PUBLISHED_DAYS:7}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+logging:
+  level:
+    root: INFO
+    com.aislp: INFO
