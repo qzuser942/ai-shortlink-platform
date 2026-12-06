@@ -38,18 +38,27 @@ public class AuditAggregationController {
     private final String serviceToken;
     private final int aggregateMaxPageSize;
 
+    private static final org.slf4j.Logger LOG =
+            org.slf4j.LoggerFactory.getLogger(AuditAggregationController.class);
+
+    private final com.aislp.gateway.security.JwtRolesResolver rolesResolver;
+
     public AuditAggregationController(WebClient.Builder webClientBuilder,
                                       @Value("${app.security.service-token:}") String serviceToken,
                                       @Value("${app.audit.aggregate-max-page-size:50}")
-                                      int aggregateMaxPageSize) {
+                                      int aggregateMaxPageSize,
+                                      com.aislp.gateway.security.JwtRolesResolver rolesResolver) {
         this.webClientBuilder = webClientBuilder;
         this.serviceToken = serviceToken;
         this.aggregateMaxPageSize = aggregateMaxPageSize;
+        this.rolesResolver = rolesResolver;
     }
 
     @GetMapping
     public Mono<Result<Map<String, Object>>> query(
             @RequestHeader(value = UserContext.HEADER_USER_ROLES, required = false) String roles,
+            @RequestHeader(value = org.springframework.http.HttpHeaders.AUTHORIZATION, required = false)
+            String authorization,
             @RequestParam(required = false) String service,
             @RequestParam(required = false) String operationType,
             @RequestParam(required = false) Long operatorId,
@@ -57,7 +66,11 @@ public class AuditAggregationController {
             @RequestParam OffsetDateTime endTime,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        requireAdmin(roles);
+        // 本地控制器不经过 GlobalFilter，X-User-Roles 可能不存在，回退到直接解析 JWT
+        java.util.Set<String> roleSet = roles != null && !roles.isBlank()
+                ? java.util.Set.of(roles.split(","))
+                : rolesResolver.rolesOf(authorization);
+        requireAdmin(roleSet);
         if (page < 1 || size < 1 || size > MAX_PAGE_SIZE || (long) page * size > 1000) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "分页参数非法：page×size ≤ 1000");
         }
@@ -76,9 +89,13 @@ public class AuditAggregationController {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "service 取值必须是 USER/LINK/AI");
         }
 
+        String callerId = rolesResolver.subjectOf(authorization);
         List<Mono<DomainResult>> monos = calls.stream()
-                .map(call -> fetchDomain(call, operationType, operatorId, startTime, endTime)
-                        .onErrorResume(ex -> Mono.just(new DomainResult(call.service(), List.of(), false))))
+                .map(call -> fetchDomain(call, operationType, operatorId, startTime, endTime, callerId)
+                        .onErrorResume(ex -> {
+                            LOG.warn("审计聚合扇出失败 service={} : {}", call.service(), ex.toString());
+                            return Mono.just(new DomainResult(call.service(), List.of(), false));
+                        }))
                 .toList();
 
         return Mono.zip(monos, results -> {
@@ -114,7 +131,8 @@ public class AuditAggregationController {
 
     @SuppressWarnings("unchecked")
     private Mono<DomainResult> fetchDomain(DomainCall call, String operationType, Long operatorId,
-                                           OffsetDateTime startTime, OffsetDateTime endTime) {
+                                           OffsetDateTime startTime, OffsetDateTime endTime,
+                                           String callerId) {
         return webClientBuilder.build()
                 .get()
                 .uri(uriBuilder -> uriBuilder
@@ -128,6 +146,7 @@ public class AuditAggregationController {
                         .queryParam("size", aggregateMaxPageSize)
                         .build())
                 .header("X-Service-Token", serviceToken)
+                .header(UserContext.HEADER_USER_ID, callerId == null ? "" : callerId)
                 .header(TraceContext.HEADER, TraceContext.current())
                 .retrieve()
                 .bodyToMono(Result.class)
@@ -157,8 +176,8 @@ public class AuditAggregationController {
         return normalized;
     }
 
-    private void requireAdmin(String roles) {
-        if (roles == null || !List.of(roles.split(",")).contains(ROLE_ADMIN)) {
+    private void requireAdmin(java.util.Set<String> roles) {
+        if (roles == null || !roles.contains(ROLE_ADMIN)) {
             throw new BizException(ErrorCode.FORBIDDEN, "需要管理员权限");
         }
     }
