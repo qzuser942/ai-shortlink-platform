@@ -112,6 +112,9 @@ jobs:
       - name: 前端调用 ↔ OpenAPI 比对
         run: python scripts/check_frontend_contract.py
 
+      - name: 文档状态与实现一致性
+        run: python scripts/check_docs_state.py
+
   frontend:
     name: 前端构建 (Vue3 + TS)
     runs-on: ubuntu-latest

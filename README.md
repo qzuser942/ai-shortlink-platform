@@ -53,6 +53,7 @@ ai-shortlink-platform/
     ├── check_workspace.py       # POM / SQL 同源 / 覆盖度 / 账号 / 编排
     ├── check_secrets.py         # 密钥 / 明文口令 / PII 扫描
     ├── check_frontend_contract.py # 前端调用 ↔ OpenAPI 比对
+    ├── check_docs_state.py      # 文档状态与实现一致性（过时表述门禁）
     ├── smoke-test.sh            # 联调冒烟（8 步）
     ├── beta-seed.sh             # Beta 造数：管理员 + 演示短链
     ├── start.sh / stop.sh / health-check.sh / backup.sh
