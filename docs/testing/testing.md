@@ -8,9 +8,9 @@
 | 层 | 覆盖对象 | 工具 | 放置位置 | 是否进 CI |
 | --- | --- | --- | --- | --- |
 | 单元测试 | 聚合不变量、状态机、领域服务、应用服务编排（Mock 依赖） | JUnit 5 + Mockito | `backend/<svc>/src/test/java/.../domain`、`.../application` | 是 |
-| 集成测试 | Repository SQL 与索引、Redis Key 语义、RabbitMQ 投递与 ACK、Feign 契约 | Spring Boot Test + Testcontainers（MySQL 8 / Redis 7 / RabbitMQ 3.13） | `src/test/java/.../infrastructure` | 是 |
-| 契约测试 | 实际响应与 `docs/api/openapi/*.yaml` 一致（字段、状态码、错误码） | springdoc 生成 + 与静态契约比对 | `src/test/java/.../contract` | 是 |
-| 静态校验 | OpenAPI/事件 Schema/配置键/迁移表数/账号/编排 | `scripts/check_contracts.py`、`scripts/check_workspace.py` | `scripts/` | 是 |
+| 集成测试 | Repository SQL 与索引、Redis Key 语义、RabbitMQ 投递与 ACK、Feign 契约 | Spring Boot Test + Testcontainers（MySQL 8 / Redis 7 / RabbitMQ 3.13） | `src/test/java/.../infrastructure` | **否（规划中，当前无 Testcontainers 用例）** |
+| 契约测试 | 实际响应与 `docs/api/openapi/*.yaml` 一致（字段、状态码、错误码） | springdoc 生成 + 静态契约比对 | `src/test/java/.../contract` | **否（springdoc 生成式契约测试未实现；当前以静态脚本替代）** |
+| 静态校验 | OpenAPI/事件 Schema/配置键/迁移表数/账号/编排/密钥 PII/前端调用 | `scripts/check_contracts.py`、`check_workspace.py`、`check_secrets.py`、`check_frontend_contract.py` | `scripts/` | 是 |
 | 性能与安全 | 跳转 QPS 与 P95/P99、越权、Token 失效、限流 | JMeter/Gatling + 手工安全用例 | `perf/`（上线前建） | 否（发布前执行） |
 
 ## 2. 用例映射（SRS 用例 → 实现层 → 验证方式）
@@ -26,7 +26,7 @@
 | TC-022~025 审计与风险复核 | gateway、link | 契约 + 集成 | 审计聚合分页 `page×size≤1000`、部分域失败返回 `partial=true` |
 | TC-AI-001~013 | ai-service | 单元 + 契约 | 工具白名单 8 项、建议 30 分钟过期、确认创建走内部接口 + 幂等键 |
 
-## 3. 契约测试要点（编码首周落地）
+## 3. 契约测试要点（静态校验已接入 CI；生成式契约测试未实现）
 
 1. 每个 Controller 方法必须能映射到 `docs/api/openapi` 中的 `operationId`，命名一致。
 2. 统一响应体断言 `success/code/message/data/traceId/timestamp` 六字段齐全，错误响应 `data == null`。

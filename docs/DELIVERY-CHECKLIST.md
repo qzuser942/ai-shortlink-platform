@@ -54,12 +54,12 @@
 | API 文档 | 3.3 补 410 状态码；9.8 冻结为同步 201；4.4 `resourceId` 示例改字符串；第 18 章目录补 `gateway.yaml` |
 | DB 文档 | ER 图 `AI_TOKEN_USAGE` 唯一键改 `call_id`；`AI_REPORT` 关系改为 `SYS_USER owned_by`；2.2 与 21.3 去掉"推荐归属"残留；修正误设的一级标题 |
 | 配置字典 | 新增 `hikari.minimum-idle`、`baseline-on-migrate`、RabbitMQ 三项行为、`spring.ai.openai.chat.options.*`、Nacos 配置中心、MyBatis-Plus 三项；新增第 14 节「数值来源分级」，明确 4 个原"伪引用"值为工程默认值 |
-| 目录结构 | SAD 22.1 目录树按真实工程重写（补 Dockerfile、DDD/TD、openapi、events、config-dictionary、两个 py 脚本；标注 frontend 为 D-02 延后）；22.2 配置示例补 `spring.config.import` |
+| 目录结构 | SAD 22.1 目录树按真实工程重写（补 Dockerfile、DDD/TD、openapi、events、config-dictionary、四个 py 脚本；frontend 已纳入 V1.0，含产品首页与控制台）；22.2 配置示例补 `spring.config.import` |
 | 修订记录 | SAD-C23 定位改 `3.1 / 24.4`；DDD-C23 改 `21.8`；TD 27.2-18 同步章节；TD 第 28 章计数更新为 SRS C49 / SAD C23 / DDD C24 |
 | 配置中心 | 6 个服务引入 `spring-cloud-starter-alibaba-nacos-config`，配置 `optional:nacos:` 可选导入（Nacos 不可用不阻断启动） |
 | 依赖与文档对齐 | 移除 analytics 未使用的 `common-redis`；"服务身份校验"归入 `common-web` 过滤器职责（各服务已依赖），README 同步 |
-| 测试与 CI | 新增 `docs/testing/testing.md`（分层 + SRS 用例映射）；`scripts/check_workspace.py` 重写为 7 项（含账号一致性、编排挂载）；新增 `.github/workflows/ci.yml`（build / smoke / contract / image） |
-| 部署 | `deploy/docker-compose.yml` 改为全栈（nginx + 6 部署单元 + 4 网络隔离）；新增 `deploy/Dockerfile`、`.dockerignore`、`.env.example`、`scripts/{start,stop,health-check,backup}.sh`；nginx upstream 改服务名、prometheus 抓取改服务名 |
+| 测试与 CI | 新增 `docs/testing/testing.md`（分层 + SRS 用例映射）；`scripts/check_workspace.py` 重写为 7 项（含账号一致性、编排挂载）；新增 `.github/workflows/ci.yml`（build / smoke / contract / frontend / image） |
+| 部署 | `deploy/docker-compose.yml` 改为全栈（nginx + 6 业务服务 + mysql/redis/rabbitmq/nacos/prometheus/grafana，共 13 服务、4 网络隔离）；新增 `deploy/Dockerfile`、根 `.dockerignore`、`.env.example`、`scripts/{start,stop,health-check,backup}.sh`；nginx upstream 改服务名、prometheus 抓取改服务名 |
 
 ---
 
@@ -104,14 +104,14 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 
 ---
 
-## 5. 仍未完成项（属编码阶段，不阻塞开工）
+## 5. 未完成项与已关闭项（已关闭项保留供追溯）
 
 | 编号 | 项 | 现状 | 归属 |
 | --- | --- | --- | --- |
-| N-01 | 业务代码 | 仅 6 个启动类；Controller/Application/Domain/Repository 未写 | 编码阶段（DDD 13 章包结构已冻结） |
-| N-02 | 测试代码 | `src/test` 未建；CI 的 `mvn verify` 当前无用例可跑 | 编码首周（映射见 `docs/testing/testing.md`） |
-| N-03 | CD 部署阶段 | CI 到"镜像可构建"为止；test/prod 部署未接 | 编码后半段 |
-| N-04 | 前端 | **已完成**（Vue3 + TS + Vite，7 个页面，随 Nginx 部署） | 已交付 |
+| N-01 | 业务代码 | **已关闭**：6 服务 + 7 common 模块四层代码全量实现 | 已交付 |
+| N-02 | 测试代码 | **已关闭**：4 个测试类、22 例，`mvn verify` 已覆盖 | 已交付（映射见 `docs/testing/testing.md`） |
+| N-03 | CD 部署阶段 | CI 到"镜像可构建"为止；test/prod 部署未接 | 上线前 |
+| N-04 | 前端 | **已完成**（Vue3 + TS + Vite，8 个页面，随 Nginx 部署；产品首页通过 taste-skill `GATE: PASS`） | 已交付 |
 | N-05 | 分区/归档作业 | V1.0 明确不分库分表 | 上线前 |
 | N-06 | AI 真实 Key | 无 Key 时 ai-service 模型调用失败 | 联调前 |
 
@@ -127,7 +127,7 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 | R-04 | Nacos 单机模式 | 生产不可用 | 上线前改集群 + 持久化 |
 | R-05 | 四库同实例 | 单点故障 | 生产按库或按服务拆实例 |
 | R-06 | Redirect 无库 | 依赖 Link 侧缓存失效事件 | `sl:link:` 前缀两侧一致（已加字典校验） |
-| R-07 | OpenAPI 与 Controller 分离 | 编码后易漂移 | 编码首周引入 springdoc 生成 + 契约测试比对 |
+| R-07 | OpenAPI 与 Controller 分离 | 编码后易漂移 | **未实现 springdoc 生成式契约测试**（保留为限制）；当前由 `check_contracts.py` / `check_frontend_contract.py` 等 4 个静态脚本保障并接入 CI |
 | R-08 | 本机端口占用（3306/6379/5672/8848/80） | compose 启动失败 | 改 `ports` 映射或先释放端口 |
 | R-09 | 审计聚合扇出 3 域 | 深分页慢 | 压测并按需限制 `service` 必填 |
 | R-10 | Gateway 配置前缀随版本变化 | 升级 Cloud 后启动失败 | CI `smoke` job 守住；升级时优先跑冒烟 |
@@ -144,7 +144,7 @@ Started GatewayApplication in 6.836 seconds (process running for 7.981)
 | common-core | 统一响应、错误码、分页、TraceId、可信用户上下文 | `Result`、`ErrorCode`、`BizException`、`TraceContext`、`UserContext` |
 | common-web | 全局异常、TraceId 过滤器、`X-Service-Token` 校验、用户上下文注入 | `GlobalExceptionHandler`、`ServiceIdentityFilter`、`UserContextFilter` |
 | common-security | JWT 签发/校验、认证过滤器、无状态 SecurityFilterChain、BCrypt | `JwtTokenService`、`JwtAuthenticationFilter`、`SecurityConfig` |
-| gateway | JWT 鉴权、删除伪造头、注入 `X-User-Id/X-User-Roles/X-Trace-Id`、路由 StripPrefix | `JwtAuthGlobalFilter` |
+| gateway | JWT 鉴权、删除伪造头、注入 `X-User-Id/X-User-Roles/X-Trace-Id`、路由 `StripPrefix=2`、审计聚合与限流、本地控制器角色兜底与统一异常映射 | `JwtAuthGlobalFilter`、`AuditAggregationController`、`GatewayExceptionHandler`、`JwtRolesResolver`（运行期修复见 `testing.md` 8.1） |
 | user-service | 注册/登录/刷新/注销/me、资料修改、改密、内部状态与权限、RBAC V2 初始数据 | `AuthService`、`UserAccountService`、3 个 Controller |
 | link-service | 创建/列表/详情/更新/删除/启停、标签、风险复核、管理员封禁、内部解析与创建、Outbox 发布 | `LinkAppService`、`OutboxPublisher`、4 个 Controller |
 | redirect-service | 短码解析、302、缓存（300s+抖动）、负缓存、有界队列投递访问事件、缓存失效消费 | `RedirectController`、`RedirectCacheService`、`VisitEventPublisher` |
@@ -204,18 +204,19 @@ git push -u origin main
 # 2. 打开仓库 Settings → Actions → General，确认允许 Actions
 # 3. 可选：Settings → Secrets and variables → Actions 添加 AI_API_KEY
 #    （不加也能过 CI：构建与冒烟都不依赖真实 Key）
-# 4. 建议开启分支保护：main 要求 build / smoke / contract 三个 job 通过
+# 4. 建议开启分支保护：main 要求 build / smoke / contract / frontend 四个 job 通过
 ```
 
-推送后自动执行四个 job：
+推送后自动执行五个 job：
 | job | 内容 | 失败影响 |
 | --- | --- | --- |
 | `build` | JDK 21 + `mvn -B -ntp verify` + 归档 jar | 阻断合入 |
-| `smoke` | 启动 gateway 并探活 `/actuator/health` | 阻断合入（可捕获配置类启动失败） |
-| `contract` | 两个 Python 自检脚本 | 阻断合入 |
-| `image` | 6 个部署单元镜像构建（仅 push 触发，不推送仓库） | 不阻断，发现问题 |
+| `smoke` | 复用构建产物启动 gateway，等待 `Started GatewayApplication` | 阻断合入（可捕获配置类启动失败） |
+| `contract` | 四个 Python 自检脚本（契约 / 工程一致性 / 密钥 PII / 前端调用） | 阻断合入 |
+| `frontend` | `npm ci` + `type-check` + `build` + 归档 dist | 阻断合入 |
+| `image` | 6 个部署单元运行时镜像构建（仅 push 触发，不推送仓库） | 不阻断，发现问题 |
 
-非 GitHub 平台：`ci.yml` 的四个 job 可直接映射到 Jenkins/GitLab CI，命令本身与平台无关。
+非 GitHub 平台：`ci.yml` 的五个 job 可直接映射到 Jenkins/GitLab CI，命令本身与平台无关。
 
 ## 8.1 脱敏与环境变量注入（本轮加固）
 
