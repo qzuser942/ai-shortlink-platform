@@ -10,6 +10,15 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // 产品首页的 hero 入场：在首帧前挂标记，动画只播放一次（taste-skill layout-v4 §3）
+      if (location.pathname === '/' || location.pathname === '') {
+        document.documentElement.classList.add('m-enter')
+        setTimeout(function () {
+          document.documentElement.classList.add('m-enter-done')
+        }, 80)
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -25,7 +25,7 @@ frontend/
 ├── tsconfig.json
 └── src/
     ├── main.ts / App.vue
-    ├── router/index.ts       # 路由与登录/管理员守卫
+    ├── router/index.ts       # `/` 产品首页；`/app/*` 控制台（登录态 + 管理员守卫）
     ├── stores/auth.ts        # Token 持久化、登录、注销、Profile
     ├── api/http.ts           # 拦截器 + 统一解包 + ApiError
     ├── api/index.ts          # 按域划分的接口（auth/link/tag/analytics/ai/admin）
@@ -33,6 +33,7 @@ frontend/
     ├── layouts/AppLayout.vue # ElContainer + ElMenu 侧边导航 + ElDropdown 用户菜单
     ├── components/TrendChart.vue # ECharts 封装（按需注册、自动 resize）
     ├── views/
+    │   ├── LandingView.vue   # 产品首页（software 页型：单屏分区、真实 UI 预览）
     │   ├── LoginView.vue     # ElForm + 校验 + 图标前缀
     │   ├── RegisterView.vue  # 二次密码一致性校验
     │   ├── DashboardView.vue # ElStatistic + ECharts 趋势 + ElProgress 分布

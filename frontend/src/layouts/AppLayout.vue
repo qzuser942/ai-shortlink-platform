@@ -26,22 +26,22 @@ const navGroups = computed(() => {
     {
       title: '工作台',
       items: [
-        { path: '/dashboard', label: '数据总览', desc: 'PV / UV / 趋势', icon: TrendCharts },
-        { path: '/links', label: '短链接', desc: '创建与管理', icon: Link }
+        { path: '/app/dashboard', label: '数据总览', desc: 'PV / UV / 趋势', icon: TrendCharts },
+        { path: '/app/links', label: '短链接', desc: '创建与管理', icon: Link }
       ]
     },
     {
       title: '智能',
       items: [
-        { path: '/ai', label: 'AI 助手', desc: '对话与建链建议', icon: MagicStick },
-        { path: '/reports', label: '运营报告', desc: '周期复盘', icon: DataLine }
+        { path: '/app/ai', label: 'AI 助手', desc: '对话与建链建议', icon: MagicStick },
+        { path: '/app/reports', label: '运营报告', desc: '周期复盘', icon: DataLine }
       ]
     }
   ]
   if (auth.isAdmin) {
     groups.push({
       title: '治理',
-      items: [{ path: '/admin', label: '管理后台', desc: '用户 / 角色 / 审计', icon: Setting }]
+      items: [{ path: '/app/admin', label: '管理后台', desc: '用户 / 角色 / 审计', icon: Setting }]
     })
   }
   return groups

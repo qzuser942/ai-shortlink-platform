@@ -1,0 +1,7 @@
+[
+  {
+    "check": "container-edges",
+    "target": "div#app",
+    "reason": "Vue 应用必须挂载在 #app 上；#app 内部就是 header.nav + main + footer.closing，顺序与边缘均符合规则"
+  }
+]

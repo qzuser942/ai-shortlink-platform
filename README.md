@@ -114,7 +114,8 @@ scripts/beta-seed.sh          # Beta 造数：管理员账号 + 演示短链（�
 
 > 本机 3306/6379/5672 已被占用时，改 `.env` 里的 `MYSQL_HOST_PORT` / `REDIS_HOST_PORT` / `RABBITMQ_HOST_PORT` 等宿主端口即可，容器内端口不变。
 
-- 控制台：浏览器打开 `http://localhost`（注册 → 登录 → 建链 → 看板）
+- 产品首页：`http://localhost/`（介绍页，含控制台 UI 预览）
+- 控制台：`http://localhost/app/dashboard`（注册 / 登录在 `/register`、`/login`）
 - API 入口：`http://localhost/api/v1/...`（Host 头 `api.aislp.local`）
 - 跳转：`curl -i http://localhost/{shortCode}`（Host 头 `s.aislp.local`）
 - 停止：`scripts/stop.sh`；连数据卷删除：`scripts/stop.sh --volumes`
