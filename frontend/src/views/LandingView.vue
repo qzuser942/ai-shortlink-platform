@@ -30,12 +30,20 @@ function setMeta(name: string, content: string) {
   tag.setAttribute('content', content)
 }
 
-onMounted(() => {
+onMounted(async () => {
   document.title = 'AI ShortLink：短链接管理与访问分析平台'
   document.documentElement.setAttribute('data-type', 'software')
   setMeta('page-type', 'software')
   setMeta('site-kind', 'software')
   setMeta('description', '创建、跳转、统计与审计在同一条链路完成，跳转命中缓存不查库。')
+
+  // taste-skill 的 moment 加载器：原样文件，放在 public/assets 下（运行时 URL，不参与打包解析）
+  const momentLoader: string = '/assets/moments/moments.js'
+  try {
+    await import(/* @vite-ignore */ momentLoader)
+  } catch (err) {
+    console.warn('moments 未加载', err)
+  }
 })
 
 onUnmounted(() => {
@@ -64,7 +72,7 @@ onUnmounted(() => {
     <main>
       <!-- 屏幕 1：hero -->
       <section class="section" id="hero" data-enter>
-        <div class="wrap hero">
+        <div class="wrap hero" data-enter>
           <div class="hero-text rise">
             <p class="eyebrow">短链接基础设施</p>
             <h1 class="h1">把每一次点击，记成一笔可查的账</h1>
@@ -98,10 +106,10 @@ onUnmounted(() => {
               </aside>
               <div class="app-main">
                 <div class="kpis">
-                  <div class="kpi"><span>PV</span><strong>12,480</strong></div>
-                  <div class="kpi"><span>UV</span><strong>3,912</strong></div>
-                  <div class="kpi"><span>活跃链接</span><strong>42</strong></div>
-                  <div class="kpi"><span>平均 PV</span><strong>297</strong></div>
+                  <div class="kpi"><span>PV</span><strong class="dash">—</strong></div>
+                  <div class="kpi"><span>UV</span><strong class="dash">—</strong></div>
+                  <div class="kpi"><span>活跃链接</span><strong class="dash">—</strong></div>
+                  <div class="kpi"><span>平均 PV</span><strong class="dash">—</strong></div>
                 </div>
                 <div class="app-chart">
                   <span>近 7 天</span>
@@ -122,12 +130,13 @@ onUnmounted(() => {
                 </div>
                 <div class="app-table">
                   <div class="app-tr head"><span>短码</span><span>目标地址</span><span>状态</span><span>PV</span></div>
-                  <div class="app-tr"><b>aB3xY9z</b><span>docs.aislp.local/guide</span><em>ACTIVE</em><span>1,204</span></div>
-                  <div class="app-tr"><b>k7mQ2pL</b><span>aislp.local/launch</span><em>ACTIVE</em><span>868</span></div>
+                  <div class="app-tr"><b class="dash">—</b><span>目标地址字段</span><em>—</em><span class="dash">—</span></div>
+                  <div class="app-tr"><b class="dash">—</b><span>目标地址字段</span><em>—</em><span class="dash">—</span></div>
                 </div>
               </div>
             </div>
           </div>
+          <p class="preview-note">界面结构示意：登录后显示你的真实短链与统计数据</p>
         </div>
       </section>
 
@@ -164,12 +173,12 @@ onUnmounted(() => {
               <strong>事件队列</strong>
               <span>consumer group · analytics</span>
               <span class="spacer" />
-              <span>depth 37 / 10,000</span>
+              <span>depth — / 10,000</span>
             </div>
             <div class="ui-rows">
-              <div class="ui-row"><b>aB3xY9z</b><span>link.visit · 302</span><span class="tag">consumed</span><span class="num">12ms</span></div>
-              <div class="ui-row"><b>k7mQ2pL</b><span>link.visit · 302</span><span class="tag">consumed</span><span class="num">9ms</span></div>
-              <div class="ui-row"><b>m3Np8Qx</b><span>link.visit · 410</span><span class="tag amber">retry ×1</span><span class="num">—</span></div>
+              <div class="ui-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span><span class="num dash">—</span></div>
+              <div class="ui-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span><span class="num dash">—</span></div>
+              <div class="ui-row"><b class="dash">—</b><span>link.visit · 410</span><span class="tag amber">retry ×1</span><span class="num dash">—</span></div>
             </div>
           </div>
         </div>
@@ -190,9 +199,9 @@ onUnmounted(() => {
               <span>partial = false</span>
             </div>
             <div class="ui-rows">
-              <div class="ui-row"><b>LINK</b><span>LINK_DISABLE · aB3xY9z</span><span class="tag">success</span><span class="num">14:02</span></div>
-              <div class="ui-row"><b>USER</b><span>USER_LOGIN · admin</span><span class="tag">success</span><span class="num">14:01</span></div>
-              <div class="ui-row"><b>AI</b><span>AI_SUGGEST · pending confirm</span><span class="tag amber">review</span><span class="num">13:58</span></div>
+              <div class="ui-row"><b>LINK</b><span>LINK_DISABLE · 短码字段</span><span class="tag">success</span><span class="num dash">—</span></div>
+              <div class="ui-row"><b>USER</b><span>USER_LOGIN · 操作人字段</span><span class="tag">success</span><span class="num dash">—</span></div>
+              <div class="ui-row"><b>AI</b><span>AI_SUGGEST · pending confirm</span><span class="tag amber">review</span><span class="num dash">—</span></div>
             </div>
           </div>
 
@@ -223,6 +232,14 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+      <!-- 屏幕：主张（taste-skill kit moment：word-highlight，原样挂载） -->
+      <section class="section note" data-moment="word-highlight">
+        <div class="wrap">
+          <p class="mo-wh__text">
+            短链接 不只是 一次 跳转， 它 是 一条 可 复核 的 记录： 谁 点 了、 何时 点 的、 落到 哪里， 都 留在 同 一条 链路 里。
+          </p>
         </div>
       </section>
     </main>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@/styles/element-plus'
 import { reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus'

@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import '@/styles/element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import ServiceBanner from '@/components/ServiceBanner.vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
@@ -182,6 +184,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </el-header>
 
       <el-main class="main">
+        <ServiceBanner />
         <RouterView v-slot="{ Component }">
           <Transition name="page" mode="out-in">
             <component :is="Component" />
