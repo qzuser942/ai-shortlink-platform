@@ -53,6 +53,17 @@ def load_frontend_calls():
         if not url_match:
             continue
         raw = url_match.group(1)
+        # url 与 method 的书写顺序不固定（多行 request({...}) 常见 url 在前），
+        # 在同一请求对象附近双向查找，避免把 POST 误判成默认 GET。
+        nearby = [line]
+        if "})" not in line and ")," not in line:
+            for follow in lines[index + 1: index + 5]:
+                nearby.append(follow)
+                if "})" in follow or ")," in follow:
+                    break
+        near_method = METHOD_RE.search("".join(nearby))
+        if near_method:
+            current_method = near_method.group(1)
         # 模板串 ${linkId} → {linkId}；查询参数不参与路径匹配
         path = re.sub(r"\$\{[^}]+\}", "{param}", raw).split("?")[0]
         if BASE_PATH and path.startswith(BASE_PATH):
