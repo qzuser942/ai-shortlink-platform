@@ -710,8 +710,8 @@ h2.h2 {
 
 /* ---- 主张屏（kit moment） ---- */
 .note .wrap {
-  display: flex;
-  align-items: center;
+  display: block;
+  padding-top: 24px;
   height: 100%;
 }
 
@@ -719,8 +719,14 @@ h2.h2 {
   margin: 0;
 }
 
+.note .mo-wh__text {
+  max-width: 900px;
+  font-size: 40px;
+  line-height: 1.22;
+}
+
 .note-lanes {
-  margin-top: 30px;
+  margin-top: 28px;
   max-width: 520px;
 }
 
@@ -728,6 +734,28 @@ h2.h2 {
   display: block;
   width: 100%;
   height: 84px;
+}
+
+.note-rows {
+  margin-top: 26px;
+  max-width: 900px;
+}
+
+.note-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.note-row b {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
 }
 
 /* ---- 收尾 ---- */
@@ -926,6 +954,19 @@ footer.closing {
 
   .app {
     max-height: 300px;
+    overflow: hidden;
+  }
+
+  .app-chart svg {
+    height: 52px;
+  }
+
+  .app-tr:nth-child(3) {
+    display: none;
+  }
+
+  .note .mo-wh__text {
+    font-size: 26px;
   }
 
   .steps {

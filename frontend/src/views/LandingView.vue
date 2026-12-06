@@ -35,12 +35,14 @@ onMounted(async () => {
   setMeta('site-kind', 'software')
   setMeta('description', '创建、跳转、统计与审计在同一条链路完成，跳转命中缓存不查库。')
 
-  // taste-skill moment 加载器：public/assets 下原样文件
-  const momentLoader: string = '/assets/moments/moments.js'
-  try {
-    await import(/* @vite-ignore */ momentLoader)
-  } catch (err) {
-    console.warn('moments 未加载', err)
+  // taste-skill moment 加载器：public/ 下的文件必须用 <script type="module"> 引入，
+  // 走 import() 会被 Vite 拦截（public 资源不参与模块图），并在页面上抛 overlay。
+  if (!document.querySelector('script[data-moments-loader]')) {
+    const tag = document.createElement('script')
+    tag.type = 'module'
+    tag.src = '/assets/moments/moments.js'
+    tag.dataset.momentsLoader = '1'
+    document.head.appendChild(tag)
   }
 })
 
@@ -274,6 +276,12 @@ onUnmounted(() => {
                 <circle cx="500" cy="42" r="4" opacity="0.45" />
               </g>
             </svg>
+          </div>
+
+          <div class="note-rows">
+            <div class="note-row"><b>WHO</b><span>点击来自哪个访客（visitorHash 去重，不存明文 IP）</span></div>
+            <div class="note-row"><b>WHEN</b><span>按 UTC+08:00 自然日归集，跨日重新计数</span></div>
+            <div class="note-row"><b>WHERE</b><span>落到哪个目标地址，302 与 410 分别记账</span></div>
           </div>
         </div>
       </section>
