@@ -1,6 +1,6 @@
 # 配置项字典（P1 交付物）
 
-本文件是六个部署单元全部配置项的**唯一索引**。每个配置项都能在 `backend/<service>/src/main/resources/application.yml` 中找到同名定义，且均以 `${ENV:default}` 形式支持环境变量覆盖。
+本文件是全部配置项的**唯一索引**。后端配置项在 `backend/<service>/src/main/resources/application.yml` 中以 `${ENV:default}` 形式支持环境变量覆盖；部署类变量（宿主机端口、Grafana 管理员口令等）只在 `deploy/docker-compose.yml` 与 `.env.example` 中定义，不在后端 yml 内。
 
 > 版本：V1.0.0 · 与 SRS/SAD/DDD/DB/API/TD V1.0.0-FROZEN 一致
 > 原则：**任何配置项必须在本文登记**；新增配置项须同时更新本文与对应 `application.yml`。
@@ -112,7 +112,7 @@
 | `app.shortcode.reserved-words` | `api,admin,internal,health,actuator,static,assets,login,register,favicon.ico` | link | 保留字，禁止作为自定义短码 |
 | `app.redirect.base-url` / `SHORTLINK_BASE_URL` | `https://s.example.com` | link / redirect | 拼装 `shortUrl`；不得硬编码在领域模型 |
 | `app.redirect.link-service-timeout-ms` | 800 | redirect | 缓存未命中回源超时 |
-| `app.event.queue-capacity` | 10000 | redirect | 有界队列容量；TD 8.4 只要求"有界 + 满则丢弃并计数"，具体值属工程默认值 |
+| `app.event.queue-capacity`（`EVENT_QUEUE_CAPACITY`） | 10000 | redirect | 有界队列容量；TD 8.4 只要求"有界 + 满则丢弃并计数"，具体值属工程默认值 |
 | `app.event.worker-threads` | 2 | redirect | 投递线程数（工程默认值） |
 | `app.event.publish-timeout-ms` | 200 | redirect | 投递超时，超时即丢弃并计数（工程默认值；注意与"跳转 P99 ≤ 200ms"是不同指标，不可混用） |
 
@@ -137,7 +137,7 @@
 | `spring.ai.openai.chat.options.max-tokens` | 2048 | ai | 单次生成上限，成本护栏 |
 | `AI_TIMEOUT_MS`（`app.ai.request-timeout-ms`） | 15000 | ai | 非流式 P95 ≤ 15s |
 | `app.ai.first-token-timeout-ms` | 5000 | ai | 首 Token 超时阈值（工程默认值，取值参照 SLO"首 Token P95 ≤ 5s"，但 SLO 不等于超时配置） |
-| `app.ai.daily-quota-per-user` | 200 | ai | 用户每日调用额度 |
+| `app.ai.daily-quota-per-user`（`AI_DAILY_QUOTA`） | 200 | ai | 用户每日调用额度 |
 | `app.ai.user-rate-per-minute` | 10 | ai | 用户级限流 |
 | `app.ai.suggestion-ttl-minutes` | 30 | ai | 建议超时转 `EXPIRED` |
 | `app.ai.max-context-messages` | 20 | ai | 上下文窗口 |
@@ -154,6 +154,10 @@
 | `app.retention.daily-stats-days` / `RETENTION_DAILY_STATS_DAYS` | 1095 | analytics | 各日统计表 |
 | `app.retention.ai-conversation-days` / `RETENTION_AI_CONVERSATION_DAYS` | 90 | ai | `ai_conversation` / `ai_message` |
 | `app.retention.ai-request-log-days` / `RETENTION_AI_REQUEST_LOG_DAYS` | 180 | ai | `ai_request_log` / `ai_token_usage` |
+
+> **当前限制**：以上 6 个 `RETENTION_*` 仅是配置登记，**V1.0 未实现定时清理任务**，写入后不会自动删除历史数据（与 `setup-guide.md` 8.3 一致）。
+>
+> 宿主机端口变量：`MYSQL_HOST_PORT`、`REDIS_HOST_PORT`、`RABBITMQ_HOST_PORT`、`RABBITMQ_CONSOLE_PORT`、`NACOS_HOST_PORT`、`NACOS_GRPC_PORT`、`NGINX_HOST_PORT`、`PROMETHEUS_HOST_PORT`、`GRAFANA_HOST_PORT`，均只在 compose/`.env` 中生效，用于避开本机端口冲突。
 | `app.retention.outbox-published-days` / `RETENTION_OUTBOX_PUBLISHED_DAYS` | 7 | link | 已发布 Outbox 记录清理 |
 
 > 注：DB 19.3 的 DB-011 结论是"配置化、V1.0 不硬编码天数"。上表默认值仅为**可运行初值**，不代表业务承诺；生产值由运维按合规要求调整。

@@ -3156,9 +3156,9 @@ _六文档强一致性校验 · 第一轮 + 第二轮 + 第三轮 · 校验日�
 | 层 | 范围 | 工具 | 门禁 |
 | --- | --- | --- | --- |
 | 单元测试 | Domain 不变量、状态机、应用服务编排 | JUnit 5 + Mockito | `mvn verify` 必过 |
-| 集成测试 | Repository / SQL、Redis、RabbitMQ、Feign | Testcontainers | 覆盖 23 张表关键查询 |
-| 契约测试 | OpenAPI 与 Controller 实际响应比对 | springdoc + 契约文件比对 | 6 份契约零漂移 |
-| 静态校验 | OpenAPI、事件 Schema、配置键、迁移表数、账号与编排一致性 | `scripts/check_contracts.py`、`scripts/check_workspace.py` | `ALL_OK` |
+| 集成测试 | Repository / SQL、Redis、RabbitMQ、Feign | Testcontainers | **未实现**（当前无 Testcontainers 用例，未接入 CI）；规划覆盖 23 张表关键查询 |
+| 契约测试 | OpenAPI 与 Controller 实际响应比对 | springdoc + 契约文件比对 | **springdoc 生成式测试未实现**；当前由 4 个静态脚本保障 |
+| 静态校验 | OpenAPI、事件 Schema、配置键、迁移表数、账号、编排、密钥 PII、前端调用 | `scripts/check_contracts.py`、`check_workspace.py`、`check_secrets.py`、`check_frontend_contract.py` | `ALL_OK` |
 | 性能测试 | 跳转 P95 ≤ 100ms / P99 ≤ 200ms、跳转 200 QPS | JMeter 或 Gatling | 上线前执行（非每次 CI） |
 
 **覆盖率基线（编码期首月达成）：** 新增/变更代码行覆盖率 ≥ 60%，Domain 层 ≥ 80%；低于基线不阻断合并，但需在 PR 说明中标注原因。
@@ -3167,12 +3167,12 @@ _六文档强一致性校验 · 第一轮 + 第二轮 + 第三轮 · 校验日�
 
 | 项 | 冻结值 |
 | --- | --- |
-| 镜像 | `aislp/<service>:<version>`，多阶段构建（`deploy/Dockerfile` + `--build-arg SERVICE`） |
-| 编排 | `deploy/docker-compose.yml`，`docker compose up -d` 一键起全栈 |
+| 镜像 | `aislp/<service>:<version>`：`deploy/Dockerfile`（多阶段）、`Dockerfile.runtime`（复用产物）、`Dockerfile.frontend`（SPA） |
+| 编排 | `deploy/docker-compose.yml`，13 服务（nginx + 6 业务 + mysql/redis/rabbitmq/nacos + prometheus/grafana），`docker compose up -d` 一键起全栈 |
 | 环境 | `local` / `test` / `prod`（SRS 31.2）；`dev` 仅作本地默认 profile |
 | 配置 | 环境变量优先；业务开关/限流/超时经 Nacos 下发（`optional:nacos:` 可选导入） |
 | 密钥 | 只经环境变量或密钥管理注入，禁止入库入镜 |
-| 健康检查 | 6 个部署单元 `/actuator/health`，`probes.enabled=true` |
+| 健康检查 | 6 个业务服务 `/actuator/health`（容器内探测，SAD 15.4 不发布宿主机端口）+ 4 中间件 healthcheck；Grafana `/api/health` |
 
 ## **29.4 流水线阶段定义（CI/CD）**
 
@@ -3180,16 +3180,17 @@ _六文档强一致性校验 · 第一轮 + 第二轮 + 第三轮 · 校验日�
 [commit / pull request]
    │
    ├─ job: build        mvn -B -ntp verify            → 编译 + 单测 + 打包
-   ├─ job: contract     python scripts/check_contracts.py
-   │                    python scripts/check_workspace.py
-   │                                                    → 契约/配置/迁移/编排一致性
-   └─ job: image        docker build (6 个部署单元)     → 镜像可构建
+   ├─ job: smoke        复用 build 产物启动 gateway    → 捕获配置类启动失败
+   ├─ job: contract     check_contracts / check_workspace
+   │                    check_secrets / check_frontend_contract → 契约/配置/密钥/前端调用
+   ├─ job: frontend     npm ci + type-check + build    → 前端产物归档
+   └─ job: image        docker build (6 个部署单元运行时镜像) → 镜像可构建
 
 [main 分支合入]
    └─ 制品归档（jar + 镜像 tag = commit sha）→ 部署到 test 环境 → 冒烟（health-check.sh）
 ```
 
-**判定：** 三个 job 全绿才允许合入 `main`。CD 阶段（test/prod 部署）在编码期后半段接入，接入前以 `scripts/start.sh` + `scripts/health-check.sh` 手工执行等效验证。
+**判定：** 五个 job（build / smoke / contract / frontend / image）中前四个全绿才允许合入 `main`。CD 阶段（test/prod 部署）**仍未接入**，接入前以 `scripts/start.sh` + `scripts/health-check.sh` 手工执行等效验证。运行期修复（StripPrefix=2、负载均衡、MQ 拓扑、审计鉴权/异常映射、审计空值 NPE）与实测基线见 `docs/testing/testing.md` 8.1。
 
 ## **29.5 与本文档其他章节的关系**
 

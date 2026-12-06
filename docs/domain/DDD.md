@@ -3168,6 +3168,8 @@ Domain 不依赖：
 
 # **第十三章：各微服务内部工程结构**
 > 包根冻结：`com.aislp.{user|link|redirect|analytics|ai}`（DDD-C24），四层包 interfaces / application / domain / infrastructure 与工程骨架、启动类 `@MapperScan` 保持一致。
+>
+> **范围说明**：本章只覆盖 5 个领域服务的内部工程结构；`com.aislp.gateway` 与 `backend/common/common-*`（7 个模块）以 `docs/architecture/SAD.md` 22.1 的真实目录树为准。下文出现的 `User.java`、`Email.java`、`LinkCreationPolicy.java`、`RedirectEntry.java`、`UVCalculationPolicy.java` 等为**设计示例类名**，实际实现可能合并或改名，以代码为准。
 ## **13.1 User Service**
 ```plain
 user-service
@@ -5011,7 +5013,7 @@ DDD 完成后，不建议马上同时编写六个部署单元的全部业务代�
 | DDD-017 | 领域事件 | 领域事件和集成事件区分明确 |
 | DDD-018 | 需求追踪 | SRS 需求能映射到 SAD 和 DDD |
 | DDD-019 | 文档一致性 | 不擅自增加微服务和 V1.0 业务范围 |
-| DDD-020 | 待确认事项 | 风险、审计、UV 等问题已冻结 |
+| DDD-020 | 已冻结事项 | 风险、审计、UV 等问题已冻结 |
 
 
 # **第二十四章：最终结论**

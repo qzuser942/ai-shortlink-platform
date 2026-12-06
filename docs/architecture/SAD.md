@@ -4117,40 +4117,34 @@ ai-shortlink-platform/
 │       ├── common-feign/
 │       └── common-observability/
 │
-├── frontend/                    # Vue3 + TS + Vite 控制台（D-02：已纳入 V1.0）
+├── frontend/                    # Vue3 + TS + Vite（D-02：已纳入 V1.0）
+│   ├── public/assets/moments/   # taste-skill kit moment（原样静态文件）
 │   ├── src/
 │   │   ├── api/                 # axios 统一解包 + 按域接口
 │   │   ├── stores/              # Pinia（auth）
-│   │   ├── router/              # history 路由与守卫
+│   │   ├── router/              # `/` 产品首页 + `/app/*` 控制台 + 守卫
 │   │   ├── layouts/             # 侧边导航 + 顶栏
-│   │   ├── components/          # TrendChart（ECharts 封装）
-│   │   ├── views/               # 登录、注册、总览、短链、AI、报告、管理后台
-│   │   └── styles/
+│   │   ├── composables/         # useResource（加载/降级/重试）
+│   │   ├── components/          # TrendChart / BrandPanel / DegradedBanner / ServiceBanner / StatValue / SparkLine
+│   │   ├── views/               # 8 个：首页、登录、注册、总览、短链、AI、报告、管理后台
+│   │   ├── styles/              # main.css + landing.css + element-plus.ts
+│   │   └── types.ts / utils/date.ts
 │   ├── index.html
-│   ├── package.json
-│   └── vite.config.ts           # /api 代理到 Gateway
+│   ├── package.json / package-lock.json
+│   └── vite.config.ts           # 开发代理 /api → 网关 8080；生产由 Nginx 同域反代
 │
 ├── deploy/
-│   │
 │   ├── Dockerfile               # 多阶段构建，--build-arg SERVICE 选择部署单元
-│   │
-│   ├── docker-compose.yml
-│   │
-│   ├── nginx/
-│   │   └── nginx.conf
-│   │
-│   ├── mysql/
-│   │   ├── user.sql
-│   │   ├── link.sql
-│   │   ├── analytics.sql
-│   │   └── ai.sql
-│   │
-│   ├── redis/
-│   ├── rabbitmq/
-│   ├── nacos/
-│   │
-│   └── prometheus/
-│       └── prometheus.yml
+│   ├── Dockerfile.runtime       # 复用 build 产物的轻量运行时镜像
+│   ├── Dockerfile.frontend      # Node 构建 + Nginx 托管 SPA
+│   ├── docker-compose.yml       # 13 服务：nginx + 6 业务 + 4 中间件 + prometheus + grafana
+│   ├── nginx/nginx.conf
+│   ├── mysql/                   # 4 份建库 SQL + 00-create-databases.sql + 05-create-app-users.sh
+│   ├── redis/ · rabbitmq/ · nacos/
+│   ├── prometheus/prometheus.yml
+│   └── grafana/
+│       ├── dashboards/aislp-overview.json
+│       └── provisioning/datasources/prometheus.yml · provisioning/dashboards/dashboards.yml
 │
 ├── docs/
 │   │

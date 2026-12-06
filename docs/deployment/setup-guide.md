@@ -441,7 +441,7 @@ scripts/smoke-test.sh
 | 入口 | `curl -I http://localhost` | `HTTP/1.1 200` |
 | 跳转入口 | `curl -i -H 'Host: s.aislp.local' http://localhost/<短码>` | `302` + `Location` |
 | 监控 | `curl -s http://localhost:9090/-/healthy` | `Prometheus Server is Healthy.` |
-| 可视化 | `curl -s http://localhost:3000/api/health` | `{"database":"ok"}`；登录后可看到预置数据源 `Prometheus` 与仪表盘「AI ShortLink · 运行总览」 |
+| 可视化 | `curl -s http://localhost:3000/api/health` | `{"database":"ok"}`；Grafana 11.3.0 通过 `deploy/grafana/provisioning` 自动装载数据源 `Prometheus`（`http://prometheus:9090`）与仪表盘「AI ShortLink · 运行总览」（`deploy/grafana/dashboards/aislp-overview.json`） |
 
 ### 6.3 验证清单
 
@@ -541,7 +541,7 @@ scripts/backup.sh                   # 备份四库
 | 邮件 | 未接入邮件服务，注册不发送验证邮件 |
 | 移动端 | 响应式降级（侧栏收起），无独立 H5/小程序 |
 | 业务端口 | 按 SAD 15.4 不发布宿主机端口，本地调试请经 Nginx（80）或容器内探测 |
-| 全栈实测 | 本项目文档编写环境 Docker 引擎异常，未在本机完成一次 `start.sh` 全链路；已提供 `beta-seed.sh` 与 `smoke-test.sh` 供首次启动后自证 |
+| 全栈实测 | 已完成运行期验证：注册→登录→建链(幂等)→302→PV=3/UV=1→410→审计 `total=40 partial=false`；`beta-seed.sh` 与 `smoke-test.sh` 可直接复用（运行期修复记录见 `docs/testing/testing.md` 8.1） |
 
 ### 8.4 变更记录
 
