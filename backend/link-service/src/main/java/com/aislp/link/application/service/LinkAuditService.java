@@ -51,16 +51,20 @@ public class LinkAuditService {
                 .le(endTime != null, SlLinkAuditLog::getCreatedAt, endTime)
                 .orderByDesc(SlLinkAuditLog::getId);
         Page<SlLinkAuditLog> result = auditLogMapper.selectPage(new Page<>(page, safeSize), wrapper);
+        // Map.of 遇到 null 值会抛 NPE，这里用 LinkedHashMap 并补空串
         List<Map<String, Object>> records = result.getRecords().stream()
-                .map(row -> Map.<String, Object>of(
-                        "service", "LINK",
-                        "operatorId", row.getOperatorId(),
-                        "operationType", row.getOperationType(),
-                        "resourceType", "LINK",
-                        "resourceId", row.getLinkId() == null ? "" : String.valueOf(row.getLinkId()),
-                        "result", row.getResult(),
-                        "traceId", row.getTraceId() == null ? "" : row.getTraceId(),
-                        "createdAt", row.getCreatedAt()))
+                .map(row -> {
+                    Map<String, Object> item = new java.util.LinkedHashMap<>();
+                    item.put("service", "LINK");
+                    item.put("operatorId", row.getOperatorId());
+                    item.put("operationType", row.getOperationType() == null ? "" : row.getOperationType());
+                    item.put("resourceType", "LINK");
+                    item.put("resourceId", row.getLinkId() == null ? "" : String.valueOf(row.getLinkId()));
+                    item.put("result", row.getResult() == null ? "" : row.getResult());
+                    item.put("traceId", row.getTraceId() == null ? "" : row.getTraceId());
+                    item.put("createdAt", row.getCreatedAt());
+                    return item;
+                })
                 .toList();
         return PageResult.of(records, page, safeSize, result.getTotal());
     }

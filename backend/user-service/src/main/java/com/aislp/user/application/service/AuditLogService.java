@@ -52,14 +52,18 @@ public class AuditLogService {
                 .le(endTime != null, SysAuditLog::getCreatedAt, endTime)
                 .orderByDesc(SysAuditLog::getId);
         Page<SysAuditLog> result = auditLogMapper.selectPage(new Page<>(page, safeSize), wrapper);
+        // 注意：不能用 Map.of，任一字段为 null 会抛 NPE（审计表里 operatorId/result 可能为空）
         List<Map<String, Object>> records = result.getRecords().stream()
-                .map(row -> Map.<String, Object>of(
-                        "service", "USER",
-                        "operatorId", row.getUserId(),
-                        "operationType", row.getOperationType(),
-                        "result", row.getResult(),
-                        "traceId", "",
-                        "createdAt", row.getCreatedAt()))
+                .map(row -> {
+                    Map<String, Object> item = new java.util.LinkedHashMap<>();
+                    item.put("service", "USER");
+                    item.put("operatorId", row.getUserId());
+                    item.put("operationType", row.getOperationType() == null ? "" : row.getOperationType());
+                    item.put("result", row.getResult() == null ? "" : row.getResult());
+                    item.put("traceId", "");
+                    item.put("createdAt", row.getCreatedAt());
+                    return item;
+                })
                 .toList();
         return PageResult.of(records, page, safeSize, result.getTotal());
     }
