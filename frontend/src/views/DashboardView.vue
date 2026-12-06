@@ -1,38 +1,46 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { analyticsApi } from '@/api'
+import DegradedBanner from '@/components/DegradedBanner.vue'
 import SparkLine from '@/components/SparkLine.vue'
+import StatValue from '@/components/StatValue.vue'
 import TrendChart from '@/components/TrendChart.vue'
-import { daysAgo, today } from '@/utils/date'
+import { daysAgo, formatDateTime, today } from '@/utils/date'
 import type { DimensionItem, Overview, TrendPoint } from '@/types'
 
 const range = ref<'7' | '30'>('7')
 const loading = ref(false)
+const failed = ref<string[]>([])
+const lastSuccess = ref<string | null>(null)
 
-const overview = ref<Overview>({ pv: 0, uv: 0, linkCount: 0 })
+// 未取到就是 null，不用 0 冒充真实值
+const overview = ref<Overview | null>(null)
 const trend = ref<TrendPoint[]>([])
 const source = ref<DimensionItem[]>([])
 const device = ref<DimensionItem[]>([])
 
 const startDate = computed(() => daysAgo(Number(range.value) - 1))
 const endDate = computed(() => today())
-const avgPv = computed(() =>
-  overview.value.linkCount ? Math.round(overview.value.pv / overview.value.linkCount) : 0
-)
-const avgDaily = computed(() =>
-  trend.value.length ? Math.round(overview.value.pv / trend.value.length) : 0
-)
-const peak = computed<TrendPoint>(() => {
-  if (!trend.value.length) {
-    return { statDate: '-', pv: 0, uv: 0 }
-  }
+
+const hasAny = computed(() => overview.value !== null || trend.value.length > 0)
+const degraded = computed(() => failed.value.length > 0)
+const stale = computed(() => degraded.value && hasAny.value)
+
+const avgPv = computed(() => {
+  if (!overview.value || !overview.value.linkCount) return null
+  return Math.round(overview.value.pv / overview.value.linkCount)
+})
+const avgDaily = computed(() => {
+  if (!overview.value || !trend.value.length) return null
+  return Math.round(overview.value.pv / trend.value.length)
+})
+const peak = computed<TrendPoint | null>(() => {
+  if (!trend.value.length) return null
   return trend.value.reduce((best, item) => (item.pv > best.pv ? item : best), trend.value[0])
 })
 const pvSeries = computed(() => trend.value.map((p) => p.pv))
 const uvSeries = computed(() => trend.value.map((p) => p.uv))
-const linkSeries = computed(() => trend.value.map((p) => (p.pv > 0 ? 1 : 0)))
 
 const sourceTotal = computed(() => source.value.reduce((sum, i) => sum + i.pv, 0) || 1)
 const deviceTotal = computed(() => device.value.reduce((sum, i) => sum + i.pv, 0) || 1)
@@ -63,24 +71,36 @@ function pct(value: number, total: number) {
   return Math.max(2, Math.round((value / total) * 100))
 }
 
+/** 单个请求的独立降级：任一失败只影响对应卡片 */
+async function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {
+  try {
+    return { ok: true, value: await promise }
+  } catch {
+    return { ok: false }
+  }
+}
+
 async function load() {
   loading.value = true
-  try {
-    const [o, t, s, d] = await Promise.all([
-      analyticsApi.overview(startDate.value, endDate.value),
-      analyticsApi.trend(startDate.value, endDate.value),
-      analyticsApi.source(startDate.value, endDate.value),
-      analyticsApi.device(startDate.value, endDate.value)
-    ])
-    overview.value = o
-    trend.value = t
-    source.value = s
-    device.value = d
-  } catch (err) {
-    ElMessage.error((err as Error).message || '统计数据加载失败')
-  } finally {
-    loading.value = false
-  }
+  const [o, t, s, d] = await Promise.all([
+    settle(analyticsApi.overview(startDate.value, endDate.value)),
+    settle(analyticsApi.trend(startDate.value, endDate.value)),
+    settle(analyticsApi.source(startDate.value, endDate.value)),
+    settle(analyticsApi.device(startDate.value, endDate.value))
+  ])
+  const errors: string[] = []
+  if (o.ok) overview.value = o.value
+  else errors.push('总览')
+  if (t.ok) trend.value = t.value
+  else errors.push('趋势')
+  if (s.ok) source.value = s.value
+  else errors.push('来源')
+  if (d.ok) device.value = d.value
+  else errors.push('设备')
+
+  failed.value = errors
+  if (!errors.length) lastSuccess.value = formatDateTime(new Date().toISOString())
+  loading.value = false
 }
 
 onMounted(load)
@@ -89,13 +109,10 @@ watch(range, load)
 
 <template>
   <div class="page">
-    <!-- 页头 -->
     <header class="head">
       <div>
         <h1>数据总览</h1>
-        <p class="muted sub">
-          {{ startDate }} — {{ endDate }} · 共 {{ trend.length }} 天有数据
-        </p>
+        <p class="muted sub">{{ startDate }} — {{ endDate }} · 按 UTC+08:00 自然日归集</p>
       </div>
       <div class="head-actions">
         <div class="segmented">
@@ -106,16 +123,23 @@ watch(range, load)
       </div>
     </header>
 
-    <!-- 指标 -->
+    <DegradedBanner
+      v-if="degraded"
+      :reason="`以下部分未取到：${failed.join('、')}`"
+      :stale="stale"
+      :updated-at="stale ? lastSuccess : null"
+      @retry="load"
+    />
+
     <div class="kpi-grid stagger">
       <article class="kpi" :style="{ '--i': 0 }">
         <div class="kpi-top">
           <span class="kpi-label">PAGE VIEWS</span>
           <span class="kpi-chip">PV</span>
         </div>
-        <strong class="kpi-value">{{ overview.pv.toLocaleString() }}</strong>
+        <strong class="kpi-value"><StatValue :value="overview?.pv ?? null" reason="统计数据未取到" /></strong>
         <div class="kpi-bottom">
-          <span class="muted">日均 {{ avgDaily.toLocaleString() }}</span>
+          <span class="muted">日均 <StatValue :value="avgDaily" reason="趋势数据未取到" /></span>
           <div class="kpi-spark"><SparkLine :values="pvSeries" color="#0d9488" /></div>
         </div>
       </article>
@@ -125,7 +149,7 @@ watch(range, load)
           <span class="kpi-label">UNIQUE VISITORS</span>
           <span class="kpi-chip">UV</span>
         </div>
-        <strong class="kpi-value">{{ overview.uv.toLocaleString() }}</strong>
+        <strong class="kpi-value"><StatValue :value="overview?.uv ?? null" reason="统计数据未取到" /></strong>
         <div class="kpi-bottom">
           <span class="muted">按 visitorHash 去重</span>
           <div class="kpi-spark"><SparkLine :values="uvSeries" color="#d97706" /></div>
@@ -137,10 +161,10 @@ watch(range, load)
           <span class="kpi-label">ACTIVE LINKS</span>
           <span class="kpi-chip">LINK</span>
         </div>
-        <strong class="kpi-value">{{ overview.linkCount }}</strong>
+        <strong class="kpi-value"><StatValue :value="overview?.linkCount ?? null" reason="统计数据未取到" /></strong>
         <div class="kpi-bottom">
           <span class="muted">区间内产生访问</span>
-          <div class="kpi-spark"><SparkLine :values="linkSeries" color="#0f766e" /></div>
+          <div class="kpi-spark"><SparkLine :values="pvSeries" color="#0f766e" /></div>
         </div>
       </article>
 
@@ -149,15 +173,18 @@ watch(range, load)
           <span class="kpi-label">AVG PER LINK</span>
           <span class="kpi-chip">AVG</span>
         </div>
-        <strong class="kpi-value">{{ avgPv }}</strong>
+        <strong class="kpi-value"><StatValue :value="avgPv" reason="统计数据未取到" /></strong>
         <div class="kpi-bottom">
-          <span class="muted">峰值 {{ peak.statDate.slice(5) }} · {{ peak.pv.toLocaleString() }}</span>
+          <span class="muted">
+            峰值
+            <template v-if="peak">{{ peak.statDate.slice(5) }} · {{ peak.pv.toLocaleString() }}</template>
+            <template v-else>—</template>
+          </span>
           <div class="kpi-spark"><SparkLine :values="pvSeries" color="#64748b" /></div>
         </div>
       </article>
     </div>
 
-    <!-- 趋势 -->
     <el-card shadow="never" body-style="padding: 8px 16px 12px">
       <template #header>
         <div class="card-head">
@@ -166,30 +193,27 @@ watch(range, load)
             <p class="muted">PV 实线 · UV 虚线，按 UTC+08:00 自然日归集</p>
           </div>
           <div class="chips">
-            <span class="mini-chip"><i class="dot teal" />PV {{ overview.pv.toLocaleString() }}</span>
-            <span class="mini-chip"><i class="dot amber" />UV {{ overview.uv.toLocaleString() }}</span>
+            <span class="mini-chip"><i class="dot teal" />PV {{ overview ? overview.pv.toLocaleString() : '—' }}</span>
+            <span class="mini-chip"><i class="dot amber" />UV {{ overview ? overview.uv.toLocaleString() : '—' }}</span>
           </div>
         </div>
       </template>
       <el-skeleton v-if="loading && !trend.length" :rows="6" animated />
       <TrendChart v-else-if="trend.length" :points="trend" />
-      <el-empty v-else description="暂无数据，先创建一条短链接" :image-size="88" />
+      <el-empty v-else :description="degraded ? '趋势数据未取到（降级展示）' : '暂无数据，先创建一条短链接'" :image-size="88" />
     </el-card>
 
-    <!-- 分布 -->
     <div class="split">
       <el-card shadow="never">
         <template #header><h3>来源分布</h3></template>
-        <el-empty v-if="!source.length" description="暂无来源数据" :image-size="64" />
+        <el-empty v-if="!source.length" :description="degraded ? '来源数据未取到（降级展示）' : '暂无来源数据'" :image-size="64" />
         <ul v-else class="bars">
           <li v-for="item in source" :key="item.dimension">
             <div class="bar-head">
               <span class="bar-name">{{ sourceLabel[item.dimension] || item.dimension }}</span>
               <span class="bar-num">{{ item.pv.toLocaleString() }} <em>PV</em></span>
             </div>
-            <div class="bar-track">
-              <i :style="{ width: `${pct(item.pv, sourceTotal)}%` }" />
-            </div>
+            <div class="bar-track"><i :style="{ width: `${pct(item.pv, sourceTotal)}%` }" /></div>
             <span class="bar-sub">UV {{ item.uv.toLocaleString() }}</span>
           </li>
         </ul>
@@ -197,7 +221,7 @@ watch(range, load)
 
       <el-card shadow="never">
         <template #header><h3>设备分布</h3></template>
-        <el-empty v-if="!device.length" description="暂无设备数据" :image-size="64" />
+        <el-empty v-if="!device.length" :description="degraded ? '设备数据未取到（降级展示）' : '暂无设备数据'" :image-size="64" />
         <ul v-else class="bars">
           <li v-for="item in device" :key="item.dimension">
             <div class="bar-head">
@@ -256,7 +280,7 @@ watch(range, load)
   border-radius: 7px;
   color: var(--muted);
   font-size: 13px;
-  transition: all var(--dur-1) var(--ease-out);
+  cursor: pointer;
 }
 
 .segmented button.on {
@@ -278,14 +302,12 @@ watch(range, load)
   border-radius: var(--radius);
   padding: 16px 18px 14px;
   box-shadow: var(--shadow-1);
-  transition: transform var(--dur-2) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
 }
 
 .kpi:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-2);
-  border-color: var(--line-strong);
 }
 
 .kpi-top {
@@ -307,7 +329,6 @@ watch(range, load)
   border-radius: 5px;
   background: var(--paper-2);
   color: var(--ink-3);
-  letter-spacing: 0.04em;
 }
 
 .kpi-value {
@@ -315,9 +336,7 @@ watch(range, load)
   margin: 8px 0 10px;
   font-size: 32px;
   font-weight: 660;
-  letter-spacing: -0.035em;
   line-height: 1.05;
-  font-variant-numeric: tabular-nums;
 }
 
 .kpi-bottom {
@@ -403,7 +422,6 @@ watch(range, load)
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
 }
 
 .bar-name {
@@ -421,7 +439,6 @@ watch(range, load)
   font-style: normal;
   font-size: 10.5px;
   color: var(--muted);
-  margin-left: 2px;
 }
 
 .bar-track {
@@ -437,17 +454,6 @@ watch(range, load)
   height: 100%;
   border-radius: 999px;
   background: var(--accent);
-  animation: grow 620ms var(--ease-out) both;
-  transform-origin: left;
-}
-
-@keyframes grow {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
 }
 
 .bar-sub {

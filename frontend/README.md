@@ -58,6 +58,13 @@ frontend/
 | 交互细节 | `⌘/Ctrl + K` 命令面板、复制按钮 hover 浮现、状态点带柔光、AI 输入"思考中"三点闪烁 |
 | 可访问性 | 焦点环 3px 青绿；`prefers-reduced-motion` 下关闭全部动画 |
 
+## 2.2 样式加载与降级约定
+
+- **Element Plus 样式按路由异步加载**：`src/styles/element-plus.ts` 只被 `AppLayout`、`LoginView`、`RegisterView` 引用，营销首页不加载 EP 的 300KB CSS，也不受其日期组件 `:focus { outline: none }` 影响。
+- **禁止假数据**：首页只呈现结构（字段名、表头、坐标轴），所有数值位为「—」，并标注「界面结构示意，登录后显示你的真实数据」。控制台所有数值来自接口，未取到时为 `null`，不填 0。
+- **显式降级**：`composables/useResource.ts` 提供 `data/loading/error/degraded/stale/updatedAt/retry`；`components/StatValue.vue` 统一「—」占位；`components/DegradedBanner.vue` 用于单页部分失败；`components/ServiceBanner.vue` 由 `http.ts` 在**网络错误或 5xx** 时全局广播，提示「服务暂不可用，页面已降级」。
+- **不吞错**：降级时保留 `null` 与错误原因，禁止用空列表或 0 值伪装成真实结果；401 仍由拦截器清 Token 跳登录。
+
 ## 3. 本地开发
 
 ```bash

@@ -38,6 +38,12 @@ http.interceptors.response.use(
       localStorage.removeItem(REFRESH_TOKEN_KEY)
       location.assign('/login')
     }
+    // 网络错误或 5xx：广播降级事件，由 ServiceBanner 统一提示（不吞错，仍向上抛出）
+    if (!status || status >= 500) {
+      const code = error.response?.data?.code || 'NETWORK_ERROR'
+      const message = error.response?.data?.message || error.message || '网关或服务不可用'
+      window.dispatchEvent(new CustomEvent('aislp:degraded', { detail: { code, message } }))
+    }
     return Promise.reject(error)
   }
 )
