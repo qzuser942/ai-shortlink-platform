@@ -271,7 +271,7 @@ h2.h2 {
   display: grid;
   grid-template-columns: 486px minmax(0, 1fr);
   gap: 24px;
-  align-items: stretch;
+  align-items: start;
   height: calc(100svh - var(--padt) - var(--padb));
   max-height: 716px;
   min-height: 0;
@@ -296,7 +296,7 @@ h2.h2 {
   display: grid;
   grid-template-columns: 486px minmax(0, 1fr);
   gap: 24px;
-  align-items: center;
+  align-items: start;
   height: calc(100svh - var(--padt) - var(--padb));
   max-height: 716px;
 }
@@ -411,6 +411,7 @@ h2.h2 {
   gap: 9px;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .kpis {
@@ -718,6 +719,17 @@ h2.h2 {
   margin: 0;
 }
 
+.note-lanes {
+  margin-top: 30px;
+  max-width: 520px;
+}
+
+.note-lanes svg {
+  display: block;
+  width: 100%;
+  height: 84px;
+}
+
 /* ---- 收尾 ---- */
 footer.closing {
   height: 100svh;
@@ -729,15 +741,20 @@ footer.closing {
 
 .closing-grid {
   display: grid;
-  grid-template-columns: 486px minmax(0, 1fr);
-  gap: 18px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
+}
+
+.closing-grid > div:first-child {
+  max-width: 620px;
 }
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+  margin-top: 4px;
 }
 
 .stat {
@@ -952,6 +969,27 @@ footer.closing {
   .closing-foot {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 极窄屏：宁可让区块长高，也不让卡片压到下一屏 */
+@media (max-width: 380px) {
+  .section,
+  footer.closing {
+    height: auto;
+    min-height: 100svh;
+  }
+
+  .nav-actions .btn-ghost {
+    display: none;
+  }
+
+  .app {
+    max-height: none;
   }
 }
 

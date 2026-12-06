@@ -260,6 +260,21 @@ onUnmounted(() => {
           <p class="mo-wh__text">
             短链接 不只是 一次 跳转， 它 是 一条 可 复核 的 记录： 谁 点 了、 何时 点 的、 落到 哪里， 都 留在 同 一条 链路 里。
           </p>
+          <div class="note-lanes" data-ui aria-hidden="true">
+            <svg viewBox="0 0 520 84" preserveAspectRatio="none">
+              <g stroke="#e0e2e8" stroke-width="1.3" fill="none">
+                <path d="M10 42 H130" />
+                <path d="M180 42 H300" />
+                <path d="M350 42 H500" />
+              </g>
+              <g fill="#0d9488">
+                <circle cx="20" cy="42" r="4" />
+                <circle cx="140" cy="42" r="4" />
+                <circle cx="310" cy="42" r="4" />
+                <circle cx="500" cy="42" r="4" opacity="0.45" />
+              </g>
+            </svg>
+          </div>
         </div>
       </section>
     </main>
