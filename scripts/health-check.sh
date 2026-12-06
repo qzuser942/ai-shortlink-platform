@@ -16,6 +16,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Compose 调用统一带上 .env（compose 文件中使用 ${VAR:?} 强校验）
+DC=(docker compose -f "$ROOT/deploy/docker-compose.yml")
+[[ -f "$ROOT/.env" ]] && DC=(docker compose --env-file "$ROOT/.env" -f "$ROOT/deploy/docker-compose.yml")
+
 # 宿主机端口（IDE 运行）与 Compose 服务名（容器内运行）都尝试
 declare -A NAMES=(
   [gateway]="aislp-gateway:8080"
@@ -34,13 +38,13 @@ probe() {
   local svc="$1"
   local host_port="${HOSTPORTS[$svc]}"
   local url="http://127.0.0.1:${host_port}/actuator/health"
-  if curl -fsS --max-time 3 "$url" 2>/dev/null | grep -q '"status":"UP"'; then
+  if curl -fsS --max-time 2 "$url" 2>/dev/null | grep -q '"status":"UP"'; then
     echo "[UP  ] $svc  ($url)"
     return 0
   fi
-  # 回退：在容器网络内探测
-  if docker compose -f "$ROOT/deploy/docker-compose.yml" exec -T "$svc" \
-      sh -c "wget -qO- http://127.0.0.1:${host_port}/actuator/health 2>/dev/null | grep -q UP" 2>/dev/null; then
+  # 回退：容器内用 bash /dev/tcp 探测（JRE 镜像不含 wget/curl）
+  if "${DC[@]}" exec -T "$svc" \
+      sh -c "timeout 2 bash -c '</dev/tcp/127.0.0.1/${host_port}'" 2>/dev/null; then
     echo "[UP  ] $svc  (compose:${svc})"
     return 0
   fi

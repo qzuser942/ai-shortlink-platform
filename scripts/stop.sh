@@ -5,7 +5,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COMPOSE_FILE="$ROOT/deploy/docker-compose.yml"
 cd "$ROOT"
+
+DC=(docker compose -f "$COMPOSE_FILE")
+[[ -f "$ROOT/.env" ]] && DC=(docker compose --env-file "$ROOT/.env" -f "$COMPOSE_FILE")
 
 if [[ "${1:-}" == "--volumes" ]]; then
   read -r -p "将删除全部数据卷（MySQL/Redis/RabbitMQ/Nacos/Prometheus），输入 YES 继续：" ans
@@ -13,8 +17,8 @@ if [[ "${1:-}" == "--volumes" ]]; then
     echo "[INFO] 已取消"
     exit 0
   fi
-  docker compose down -v
+  "${DC[@]}" down -v
 else
-  docker compose down
+  "${DC[@]}" down
 fi
 echo "[INFO] 已停止"

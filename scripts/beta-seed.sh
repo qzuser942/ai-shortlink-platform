@@ -16,9 +16,15 @@ EMAIL="beta-admin-${SUFFIX}@example.com"
 PASSWORD="${SUFFIX}Beta!Aa1"
 COMPOSE_FILE="${ROOT}/deploy/docker-compose.yml"
 
-if [ -f "${ROOT}/deploy/.env" ]; then
+# .env 统一放在仓库根目录（与 scripts/start.sh 一致）
+if [ -f "${ROOT}/.env" ]; then
   # shellcheck disable=SC1091
-  set -a; . "${ROOT}/deploy/.env"; set +a
+  set -a; . "${ROOT}/.env"; set +a
+fi
+
+DC=(docker compose -f "${COMPOSE_FILE}")
+if [ -f "${ROOT}/.env" ]; then
+  DC=(docker compose --env-file "${ROOT}/.env" -f "${COMPOSE_FILE}")
 fi
 
 json_get() { python3 -c "import sys,json;d=json.load(sys.stdin);print(eval('d'+sys.argv[1]))" "$1"; }
@@ -43,8 +49,8 @@ echo "$REG" | grep -q '"success":true' || fail "注册失败：$REG"
 echo "  已创建 ${USERNAME}"
 
 echo "== 3. 提升为 ROLE_ADMIN =="
-: "${MYSQL_ROOT_PASSWORD:?需要 MYSQL_ROOT_PASSWORD（deploy/.env）}"
-docker compose -f "${COMPOSE_FILE}" exec -T mysql \
+: "${MYSQL_ROOT_PASSWORD:?需要 MYSQL_ROOT_PASSWORD（仓库根目录 .env）}"
+"${DC[@]}" exec -T mysql \
   mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "
     USE shortlink_user;
     INSERT IGNORE INTO sys_user_role (user_id, role_id)
