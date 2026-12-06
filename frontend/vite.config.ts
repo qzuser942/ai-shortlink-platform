@@ -14,7 +14,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: process.env.VITE_GATEWAY_URL || 'http://127.0.0.1:8080',
+        // 默认走 Nginx（80）：业务服务不发布宿主机端口（SAD 15.4）。
+        // 若在 IDE 内直接跑 Gateway，改 VITE_GATEWAY_URL=http://127.0.0.1:8080
+        target: process.env.VITE_GATEWAY_URL || 'http://127.0.0.1',
         changeOrigin: true
       }
     }
