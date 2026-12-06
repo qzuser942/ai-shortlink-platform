@@ -90,7 +90,8 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <div class="app rise" data-ui aria-label="控制台界面结构">
+          <div class="hero-layer" data-ui aria-hidden="true">
+          <div class="app rise" aria-label="控制台界面结构">
             <div class="app-bar">
               <i /><i /><i />
               <span>link.aislp.local / 数据总览</span>
@@ -126,6 +127,7 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </section>
