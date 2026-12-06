@@ -313,8 +313,9 @@ h2.h2 {
 .hero-layer {
   position: absolute;
   top: var(--padt);
-  right: 0;
-  width: min(760px, 54vw);
+  /* 右缘对齐内容列右线（1200 列 → 1440 下为 1320），不越界到视口边缘 */
+  right: max(48px, calc((100vw - 1200px) / 2));
+  width: min(690px, 47.9vw);
   height: min(470px, calc(100svh - var(--padt) - var(--padb) - 80px));
   display: flex;
   pointer-events: none;
