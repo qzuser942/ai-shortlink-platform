@@ -13,6 +13,8 @@
     <dependencies>
         <dependency><groupId>com.aislp</groupId><artifactId>common-core</artifactId></dependency>
         <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-openfeign</artifactId></dependency>
+        <!-- Feign 按服务名调用必须配套负载均衡，否则启动即 No Feign Client for loadBalancing defined -->
+        <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-loadbalancer</artifactId></dependency>
         <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId></dependency>
     </dependencies>
 </project>
