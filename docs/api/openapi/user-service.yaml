@@ -522,10 +522,10 @@ components:
     AssignPermissionsRequest:
       type: object
       properties:
-        permissionCodes:
+        permissionIds:
           type: array
-          items: { type: string }
-      required: [permissionCodes]
+          items: { type: integer, format: int64 }
+      required: [permissionIds]
     RoleRequest:
       type: object
       properties:
