@@ -181,7 +181,7 @@ onUnmounted(() => {
                 <div class="panel-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span></div>
               </div>
               <div class="lanes" aria-label="请求链路结构">
-                <svg viewBox="0 0 520 104" preserveAspectRatio="none" role="img">
+                <svg viewBox="0 0 520 104" preserveAspectRatio="none" role="img" aria-label="请求链路：浏览器 → Gateway → Redis → Analytics">
                   <g stroke="#e0e2e8" stroke-width="1.3" fill="none">
                     <path d="M20 56 H120" />
                     <path d="M170 56 H270" />

@@ -727,7 +727,7 @@ h2.h2 {
 
 .note-lanes {
   margin-top: 28px;
-  max-width: 520px;
+  width: 100%;
 }
 
 .note-lanes svg {
@@ -961,7 +961,8 @@ footer.closing {
     height: 52px;
   }
 
-  .app-tr:nth-child(3) {
+  /* 390 下不再挤表格，避免行被裁切 */
+  .app-table {
     display: none;
   }
 
