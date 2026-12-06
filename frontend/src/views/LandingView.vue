@@ -15,9 +15,7 @@ const STATS = [
   { value: '10,000', label: '事件队列容量' },
   { value: 'UTC+08:00', label: '统计归集时区' },
   { value: '3', label: '审计域，可单域降级' },
-  { value: '73', label: '已定义接口' },
-  { value: '23', label: '数据表，四库隔离' },
-  { value: '6', label: '独立部署单元' }
+  { value: '73', label: '已定义接口' }
 ]
 
 function setMeta(name: string, content: string) {
@@ -37,7 +35,7 @@ onMounted(async () => {
   setMeta('site-kind', 'software')
   setMeta('description', '创建、跳转、统计与审计在同一条链路完成，跳转命中缓存不查库。')
 
-  // taste-skill 的 moment 加载器：原样文件，放在 public/assets 下（运行时 URL，不参与打包解析）
+  // taste-skill moment 加载器：public/assets 下原样文件
   const momentLoader: string = '/assets/moments/moments.js'
   try {
     await import(/* @vite-ignore */ momentLoader)
@@ -70,14 +68,14 @@ onUnmounted(() => {
     </header>
 
     <main>
-      <!-- 屏幕 1：hero -->
+      <!-- 屏幕 1：hero（左文案 / 右产品界面） -->
       <section class="section" id="hero" data-enter>
         <div class="wrap hero" data-enter>
           <div class="hero-text rise">
             <p class="eyebrow">短链接基础设施</p>
             <h1 class="h1">把每一次点击，记成一笔可查的账</h1>
             <p class="lead">
-              短链接创建、302 跳转、访问统计与操作审计由一个平台完成。跳转命中缓存时不查数据库，
+              创建、302 跳转、访问统计与操作审计在同一条链路完成。跳转命中缓存时不查数据库，
               统计按 UTC+08:00 自然日归集，单个统计域故障不会拖垮整页数据。
             </p>
             <div class="actions">
@@ -90,7 +88,7 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <div class="app rise" data-ui aria-label="控制台界面预览">
+          <div class="app rise" data-ui aria-label="控制台界面结构">
             <div class="app-bar">
               <i /><i /><i />
               <span>link.aislp.local / 数据总览</span>
@@ -113,19 +111,10 @@ onUnmounted(() => {
                 </div>
                 <div class="app-chart">
                   <span>近 7 天</span>
-                  <svg viewBox="0 0 520 70" preserveAspectRatio="none" role="img" aria-label="访问趋势">
-                    <path
-                      d="M0,56 C50,50 80,60 120,42 C160,24 200,46 240,32 C280,18 320,38 360,24 C400,10 450,22 520,8"
-                      fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round"
-                    />
-                    <path
-                      d="M0,56 C50,50 80,60 120,42 C160,24 200,46 240,32 C280,18 320,38 360,24 C400,10 450,22 520,8 L520,70 L0,70 Z"
-                      fill="rgba(13,148,136,0.10)"
-                    />
-                    <path
-                      d="M0,64 C60,60 90,66 130,56 C170,46 210,58 250,48 C290,38 330,50 370,40 C410,32 460,38 520,30"
-                      fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4 4"
-                    />
+                  <svg viewBox="0 0 420 62" preserveAspectRatio="none" role="img" aria-label="趋势图坐标轴">
+                    <line x1="0" y1="52" x2="420" y2="52" stroke="#e2e3e9" stroke-width="1" />
+                    <line x1="0" y1="30" x2="420" y2="30" stroke="#f0f1f4" stroke-width="1" stroke-dasharray="3 4" />
+                    <line x1="0" y1="8" x2="420" y2="8" stroke="#f0f1f4" stroke-width="1" stroke-dasharray="3 4" />
                   </svg>
                 </div>
                 <div class="app-table">
@@ -136,105 +125,136 @@ onUnmounted(() => {
               </div>
             </div>
           </div>
-          <p class="preview-note">界面结构示意：登录后显示你的真实短链与统计数据</p>
         </div>
       </section>
 
-      <!-- 屏幕 2：三步链路 -->
+      <!-- 屏幕 2：工作方式（左步骤 / 右队列） -->
       <section class="section section-tint" id="flow">
-        <div class="wrap">
-          <p class="eyebrow">工作方式</p>
-          <h2 class="h2">一次点击，三步落账</h2>
-          <p class="sub">跳转与统计是两条路径：访问者先拿到 302，统计在后台异步完成，互不等待。</p>
+        <div class="wrap split">
+          <div class="col-text">
+            <p class="eyebrow">工作方式</p>
+            <h2 class="h2">一次点击，三步落账</h2>
+            <p class="sub">跳转与统计是两条路径：访问者先拿到 302，统计在后台异步完成。</p>
 
-          <div class="flow">
-            <article class="step">
-              <span class="step-idx">01 / 跳转</span>
-              <h3>缓存命中直接返回</h3>
-              <p>Redis 命中即 302，未命中才回源 Link 服务；TTL 300s 带 0–30s 抖动。</p>
-              <div class="frag"><span class="k">GET</span><span>/{code}</span><span class="ok">302</span></div>
-            </article>
-            <article class="step">
-              <span class="step-idx">02 / 投递</span>
-              <h3>访问事件异步入队</h3>
-              <p>事件进入容量 10,000 的有界队列，固定线程投递 MQ；队列满则丢弃并计数。</p>
-              <div class="frag"><span class="k">PUB</span><span>link.visit</span><span class="warn">drop 0</span></div>
-            </article>
-            <article class="step">
-              <span class="step-idx">03 / 归集</span>
-              <h3>按自然日去重</h3>
-              <p>eventId 幂等写明细，累加 PV 并按 visitorHash 去重 UV，跨日重新计数。</p>
-              <div class="frag"><span class="k">SQL</span><span>stat_date</span><span class="ok">UTC+08</span></div>
-            </article>
+            <ol class="steps">
+              <li class="step">
+                <span class="step-num">01</span>
+                <div>
+                  <h3>缓存命中直接返回</h3>
+                  <p>短码在 Redis 命中即 302，未命中才回源 Link 服务；TTL 300s 并带 0–30s 抖动，避免同一秒集体失效。</p>
+                  <code>GET /{code} → 302</code>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-num">02</span>
+                <div>
+                  <h3>访问事件异步入队</h3>
+                  <p>跳转线程把事件放进容量 10,000 的有界队列，由固定线程投递 MQ；队列满则丢弃并计数，绝不阻塞 302。</p>
+                  <code>link.visit</code>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-num">03</span>
+                <div>
+                  <h3>按自然日去重</h3>
+                  <p>消费端以 eventId 幂等写明细，累加 PV 并按 visitorHash 去重 UV，跨日重新计数，时区固定 UTC+08:00。</p>
+                  <code>stat_date</code>
+                </div>
+              </li>
+            </ol>
           </div>
 
-          <div class="ui-panel" data-ui aria-label="事件队列表">
-            <div class="ui-head">
-              <strong>事件队列</strong>
-              <span>consumer group · analytics</span>
-              <span class="spacer" />
-              <span>depth — / 10,000</span>
-            </div>
-            <div class="ui-rows">
-              <div class="ui-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span><span class="num dash">—</span></div>
-              <div class="ui-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span><span class="num dash">—</span></div>
-              <div class="ui-row"><b class="dash">—</b><span>link.visit · 410</span><span class="tag amber">retry ×1</span><span class="num dash">—</span></div>
+          <div class="col-visual">
+            <div class="panel" data-ui aria-label="事件队列结构">
+              <div class="panel-head">
+                <strong>事件队列</strong>
+                <span>consumer group · analytics</span>
+                <span class="spacer" />
+                <span>depth — / 10,000</span>
+              </div>
+              <div class="panel-rows">
+                <div class="panel-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span></div>
+                <div class="panel-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span></div>
+                <div class="panel-row"><b class="dash">—</b><span>link.visit · 410</span><span class="tag amber">retry</span></div>
+                <div class="panel-row"><b class="dash">—</b><span>link.visit · 302</span><span class="tag">consumed</span></div>
+              </div>
+              <div class="lanes" aria-label="请求链路结构">
+                <svg viewBox="0 0 520 104" preserveAspectRatio="none" role="img">
+                  <g stroke="#e0e2e8" stroke-width="1.3" fill="none">
+                    <path d="M20 56 H120" />
+                    <path d="M170 56 H270" />
+                    <path d="M320 56 H420" />
+                    <path d="M500 56 H520" />
+                  </g>
+                  <g fill="#0d9488">
+                    <circle cx="30" cy="56" r="4" />
+                    <circle cx="130" cy="56" r="4" />
+                    <circle cx="280" cy="56" r="4" />
+                    <circle cx="430" cy="56" r="4" opacity="0.45" />
+                  </g>
+                  <g font-size="10" fill="#4b5262" font-family="inherit">
+                    <text x="20" y="82">浏览器</text>
+                    <text x="120" y="82">Gateway</text>
+                    <text x="270" y="82">Redis</text>
+                    <text x="420" y="82">Analytics</text>
+                  </g>
+                </svg>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 屏幕 3：能力边界 -->
+      <!-- 屏幕 3：能力边界（左说明 / 右审计） -->
       <section class="section" id="capabilities">
-        <div class="wrap">
-          <p class="eyebrow">能力边界</p>
-          <h2 class="h2">四个不能省的地方</h2>
-          <p class="sub">这四项决定了数据能不能被信任，也决定了出问题时能不能解释清楚。</p>
+        <div class="wrap split">
+          <div class="col-text">
+            <p class="eyebrow">能力边界</p>
+            <h2 class="h2">四个不能省的地方</h2>
+            <p class="sub">它们决定了数据能不能被信任，也决定了出问题时能不能解释清楚。</p>
 
-          <div class="ui-panel" data-ui aria-label="审计日志">
-            <div class="ui-head">
-              <strong>审计日志</strong>
-              <span>三域聚合 · 归并排序</span>
-              <span class="spacer" />
-              <span>partial = false</span>
-            </div>
-            <div class="ui-rows">
-              <div class="ui-row"><b>LINK</b><span>LINK_DISABLE · 短码字段</span><span class="tag">success</span><span class="num dash">—</span></div>
-              <div class="ui-row"><b>USER</b><span>USER_LOGIN · 操作人字段</span><span class="tag">success</span><span class="num dash">—</span></div>
-              <div class="ui-row"><b>AI</b><span>AI_SUGGEST · pending confirm</span><span class="tag amber">review</span><span class="num dash">—</span></div>
-            </div>
-          </div>
-
-          <div class="cards">
-            <article class="card">
-              <h3>创建请求可重放</h3>
-              <p>带 <code>Idempotency-Key</code> 的创建请求，24 小时内重复提交返回同一个短码，网络重试不会产生重复链接。</p>
-            </article>
-            <article class="card">
-              <h3>并发编辑有版本号</h3>
-              <p>更新必须带 <code>version</code>，落后版本返回 409 而不是静默覆盖，两个人的修改不会互相吃掉。</p>
-            </article>
-          </div>
-
-          <div class="cards">
-            <div class="feature-row">
-              <span class="dot">AI</span>
-              <div>
+            <div class="features">
+              <div class="feature">
+                <h3>创建请求可重放</h3>
+                <p>带 <code>Idempotency-Key</code> 的创建请求，24 小时内重复提交返回同一个短码，网络重试不会产生重复链接。</p>
+              </div>
+              <div class="feature">
+                <h3>并发编辑有版本号</h3>
+                <p>更新必须带 <code>version</code>，落后版本返回 409 而不是静默覆盖，两个人的修改不会互相吃掉。</p>
+              </div>
+              <div class="feature">
                 <h3>AI 只做建议</h3>
                 <p>模型生成标题与建链建议，写入必须由用户确认；未配置模型时相关接口返回 503，其余功能照常。</p>
               </div>
-            </div>
-            <div class="feature-row">
-              <span class="dot">SLA</span>
-              <div>
+              <div class="feature">
                 <h3>单域故障可降级</h3>
                 <p>统计、AI、短链独立部署；某域不可用时其余功能照常，网关按域返回 503 而不是整站不可用。</p>
               </div>
             </div>
           </div>
+
+          <div class="col-visual">
+            <div class="panel" data-ui aria-label="审计日志结构">
+              <div class="panel-head">
+                <strong>审计日志</strong>
+                <span>三域聚合 · 归并排序</span>
+                <span class="spacer" />
+                <span>partial —</span>
+              </div>
+              <div class="panel-rows">
+                <div class="panel-row"><b>LINK</b><span>LINK_DISABLE · 短码字段</span><span class="tag">success</span></div>
+                <div class="panel-row"><b>USER</b><span>USER_LOGIN · 操作人字段</span><span class="tag">success</span></div>
+                <div class="panel-row"><b>AI</b><span>AI_SUGGEST · pending confirm</span><span class="tag amber">review</span></div>
+                <div class="panel-row"><b>LINK</b><span>LINK_CREATE · 短码字段</span><span class="tag">success</span></div>
+                <div class="panel-row"><b>USER</b><span>USER_LOGOUT · 操作人字段</span><span class="tag">success</span></div>
+              </div>
+              <div class="panel-foot">任一域不可用时返回已取到的部分，并标注 partial 与 failedServices</div>
+            </div>
+          </div>
         </div>
       </section>
-      <!-- 屏幕：主张（taste-skill kit moment：word-highlight，原样挂载） -->
+
+      <!-- 屏幕 4：主张（kit moment） -->
       <section class="section note" data-moment="word-highlight">
         <div class="wrap">
           <p class="mo-wh__text">
@@ -244,7 +264,7 @@ onUnmounted(() => {
       </section>
     </main>
 
-    <!-- 屏幕 4：收尾 + 页脚 -->
+    <!-- 屏幕 5：收尾 + 页脚 -->
     <footer class="closing" id="close">
       <div class="wrap">
         <div class="closing-grid">
@@ -267,26 +287,10 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="ui-panel" data-ui aria-label="开始三步" style="grid-column: 1 / -1; margin-top: 4px">
-            <div class="ui-head">
-              <strong>快速开始</strong>
-              <span>三步完成</span>
-              <span class="spacer" />
-              <RouterLink class="btn btn-solid" style="min-height: 30px; padding: 0 12px; font-size: 12px" to="/register">
-                创建账号
-              </RouterLink>
-            </div>
-            <div class="ui-rows">
-              <div class="ui-row" style="grid-template-columns: 28px 1fr 120px">
-                <b>01</b><span>注册账号，自动分配 ROLE_USER</span><span class="tag">已开放</span>
-              </div>
-              <div class="ui-row" style="grid-template-columns: 28px 1fr 120px">
-                <b>02</b><span>新建短链，获取 7 位短码</span><span class="tag">已开放</span>
-              </div>
-              <div class="ui-row" style="grid-template-columns: 28px 1fr 120px">
-                <b>03</b><span>打开短链，查看跳转与统计</span><span class="tag amber">含审计</span>
-              </div>
-            </div>
+          <div class="close-list">
+            <div class="close-row"><b>01</b><span>注册账号，自动分配 ROLE_USER</span><span class="muted">已开放</span></div>
+            <div class="close-row"><b>02</b><span>新建短链，获取 7 位短码</span><span class="muted">已开放</span></div>
+            <div class="close-row"><b>03</b><span>打开短链，查看跳转与统计</span><span class="muted">含审计</span></div>
           </div>
         </div>
 
