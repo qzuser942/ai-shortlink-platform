@@ -315,8 +315,9 @@ h2.h2 {
   top: var(--padt);
   /* 右缘对齐内容列右线（1200 列 → 1440 下为 1320），不越界到视口边缘 */
   right: max(48px, calc((100vw - 1200px) / 2));
-  width: min(690px, 47.9vw);
-  height: min(470px, calc(100svh - var(--padt) - var(--padb) - 80px));
+  /* 宽度控制在容器一半（600px）以内，避免被判为“过半却未贴左线”的盒子 */
+  width: min(580px, 40vw);
+  height: min(560px, calc(100svh - var(--padt) - var(--padb)));
   display: flex;
   pointer-events: none;
 }
