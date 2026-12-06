@@ -74,14 +74,14 @@ create_link() {
     -d "{\"originalUrl\":\"${url}\",\"title\":\"${title}\",\"customCode\":\"${code}\",\"expireAt\":${expire}}"
 }
 
-L1=$(create_link "https://example.com/docs" "Beta 文档入口" "beta${SUFFIX: -6}" null)
+L1=$(create_link "https://example.com/docs" "Beta docs" "b${SUFFIX: -6}" null)
 CODE1=$(echo "$L1" | json_get "['data']['shortCode']" 2>/dev/null || true)
 if [ -z "${CODE1}" ] || [ "${CODE1}" = "None" ]; then
   fail "演示链创建失败：${L1}"
 fi
 echo "  生效链：${CODE1}"
 
-L2=$(create_link "https://example.com/broken" "Beta 禁用示例" "off${SUFFIX: -6}" null)
+L2=$(create_link "https://example.com/broken" "Beta disabled" "o${SUFFIX: -6}" null)
 CODE2=$(echo "$L2" | json_get "['data']['shortCode']" 2>/dev/null || true)
 LINK2=$(echo "$L2" | json_get "['data']['linkId']" 2>/dev/null || true)
 if [ -z "${CODE2}" ] || [ "${CODE2}" = "None" ] || [ -z "${LINK2}" ] || [ "${LINK2}" = "None" ]; then
