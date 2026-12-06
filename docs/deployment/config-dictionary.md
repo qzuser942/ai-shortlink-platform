@@ -187,6 +187,11 @@ Feign 使用 Nacos 服务名，不使用硬编码地址；下列键仅用于声�
 | `app.services.analytics` | `analytics-service` | gateway / ai | 统计查询目标 |
 | `app.services.ai` | `ai-service` | gateway | AI 路由目标 |
 
+## 12.5 与搭建手册的关系
+
+本文只回答「有哪些配置项、取值与生效范围」；**如何生成 `.env`、如何初始化数据、三套环境差异、启动与排错**见
+[`setup-guide.md`](./setup-guide.md)（《项目环境搭建与数据初始化手册》）。
+
 ## 13. 配置项自检
 
 两个脚本共同覆盖配置一致性，修改配置结构后必须重跑：

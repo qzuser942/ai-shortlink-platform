@@ -98,6 +98,9 @@ scripts/smoke-test.sh         # 注册→登录→建链→幂等→跳转→404
 scripts/beta-seed.sh          # Beta 造数：管理员账号 + 演示短链（打印可直接分发）
 ```
 
+完整的环境依赖、配置逐项说明、数据初始化与排错见
+**[`docs/deployment/setup-guide.md`](docs/deployment/setup-guide.md)**（《项目环境搭建与数据初始化手册》）。
+
 **必填环境变量**（代码与镜像中均无默认值，缺失即启动失败）：
 
 | 变量 | 说明 |
@@ -130,7 +133,8 @@ java -jar backend/ai-service/target/ai-service-1.0.0.jar
 java -jar backend/gateway/target/aislp-gateway-1.0.0.jar
 ```
 
-健康检查：`GET http://localhost:8081/actuator/health`（其余 8082–8085，网关 8080）。
+健康检查：`scripts/health-check.sh`（在容器内探测 8080–8085 的 `/actuator/health`）。
+业务服务默认不发布宿主机端口（SAD 15.4），本机只暴露 `80 / 3306 / 6379 / 5672 / 8848 / 9090`。
 数据库账号：`aislp_user` / `aislp_link` / `aislp_analytics` / `aislp_ai`（口令由 `MYSQL_APP_PASSWORD` 注入）。
 
 前端单独开发（后端已在跑）：

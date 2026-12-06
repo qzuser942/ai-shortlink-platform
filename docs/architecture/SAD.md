@@ -4175,6 +4175,7 @@ ai-shortlink-platform/
 │   │   └── TD.md
 │   │
 │   ├── deployment/
+│   │   ├── setup-guide.md       # 环境搭建与数据初始化手册
 │   │   └── config-dictionary.md # 配置项字典（唯一索引）
 │   │
 │   ├── testing/

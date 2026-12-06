@@ -62,7 +62,7 @@ frontend/
 ```bash
 cd frontend
 npm install
-npm run dev          # http://localhost:5173，/api 代理到 http://127.0.0.1:8080
+npm run dev          # http://localhost:5173，/api 代理到 http://127.0.0.1（Nginx 80）
 npm run type-check   # vue-tsc 严格类型检查
 npm run build        # 产物 dist/
 npm run preview      # 预览构建产物
@@ -83,7 +83,7 @@ npm run preview      # 预览构建产物
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `VITE_API_BASE` | `/api/v1` | 构建期注入的 API 前缀；同源部署保持默认 |
-| `VITE_GATEWAY_URL` | `http://127.0.0.1:8080` | 仅开发代理使用 |
+| `VITE_GATEWAY_URL` | `http://127.0.0.1` | 仅开发代理使用；IDE 内跑 Gateway 时设为 `http://127.0.0.1:8080` |
 
 > 前端不持有任何密钥；Token 存在 `localStorage`，401 时自动清理并跳转登录。
 
