@@ -125,6 +125,29 @@ CI 的手动 `e2e` workflow 也执行同一脚本（`BETA_SEED_OUT` 写入临时
 - 未接入邮件服务：注册后不发验证邮件，邮箱仅作登录名。
 - 移动端为响应式降级（侧栏收起），未做独立小程序/H5 适配。
 
+## 8.1 运行期回归清单（本轮实测修复，务必保留）
+
+以下 5 个问题**静态检查发现不了**，只有把栈真正跑起来才会暴露，已修复并实测通过：
+
+| # | 问题 | 现象 | 修复 | 回归方式 |
+| --- | --- | --- | --- | --- |
+| 1 | 网关 `StripPrefix=1` 只去掉 `/api` | 全站 401，注册/登录也进不去 | 改为 `StripPrefix=2` | 注册 → 200 |
+| 2 | `common-feign` 缺 `spring-cloud-starter-loadbalancer` | redirect / ai 启动即失败 | common-feign 统一引入 | 两服务能起并监听 |
+| 3 | MQ 拓扑只在 YAML 里写配置键，从未声明 | analytics 收到 `404 NOT_FOUND` 直接退出，统计恒 0 | `RabbitTopologyConfig` 幂等声明交换机/队列/DLQ/绑定 | `/api/queues` 三个队列存在 |
+| 4 | 网关本地控制器不经 `GlobalFilter`，拿不到 `X-User-Roles`；扇出缺 `X-User-Id` | 审计接口 500 / 恒 `partial=true` | `JwtRolesResolver` 兜底解析 + 扇出带操作人 + `GatewayExceptionHandler` 映射 403/400 | 审计 `partial=false` |
+| 5 | 审计行用 `Map.of`，字段为 null 抛 NPE | 内部审计接口 500 | 改 `LinkedHashMap` 并补空串 | 审计返回 200 |
+
+**实测基线（本地 6 服务 + 4 中间件）**
+
+```
+注册 200 → 登录 200 → 建链 201
+访问 3 次：302 ×3 → overview pv=3 uv=1，趋势 2026-12-06: 3
+幂等重放：同一 linkId
+禁用后访问：410 + X-Error-Code: LINK_DISABLED
+审计聚合：total=40 partial=false
+MQ：link.visit.queue / link.visit.dlq / link.cache.queue
+```
+
 ## 9. 性能与安全（发布前）
 
 - 跳转：200 QPS 下 P95 ≤ 100ms、P99 ≤ 200ms（SRS 11、TD 21.7）。
