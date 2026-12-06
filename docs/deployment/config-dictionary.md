@@ -88,6 +88,9 @@
 | --- | --- | --- | --- |
 | `JWT_SECRET`（`app.security.jwt.secret`） | **必须注入（无默认值）** | gateway / user | HMAC 密钥，≥32 字节；缺失时启动失败 |
 | `SERVICE_TOKEN`（`app.security.service-token`） | **必须注入（无默认值）** | 全部 | 内部接口 `X-Service-Token` 校验与 Feign 注入；六个服务必须一致 |
+| `GRAFANA_ADMIN_USER` | `admin` | grafana | Grafana 管理员账号，生产建议改为非默认名 |
+| `GRAFANA_ADMIN_PASSWORD` | **必须注入（无默认值）** | grafana | Grafana 管理员口令；不写入仓库，示例文件只给占位符 |
+| `GRAFANA_HOST_PORT` | `3000` | grafana | Grafana 宿主机映射端口，冲突时改这里 |
 | `app.security.jwt.issuer` | `aislp` | gateway / user | |
 | `app.security.jwt.access-token-ttl-seconds` | 1800 | user | 冻结值（SRS 7.1.2） |
 | `app.security.jwt.refresh-token-ttl-seconds` | 604800 | user | 冻结值，轮换使用 |

@@ -34,6 +34,7 @@ ai-shortlink-platform/
 │   ├── docker-compose.yml       # 全栈：nginx + 6 部署单元 + mysql/redis/rabbitmq/nacos/prometheus
 │   ├── nginx/nginx.conf
 │   ├── prometheus/prometheus.yml
+│   └── grafana/                 # 数据源与仪表盘 provisioning（自动装载）
 │   └── mysql/*.sql              # 建库 + 四库 DDL（与 Flyway V1 逐字节同源）
 ├── docs/                        # 六份冻结文档 + 机器可读契约
 │   ├── requirements/SRS.md
@@ -135,7 +136,8 @@ java -jar backend/gateway/target/aislp-gateway-1.0.0.jar
 ```
 
 健康检查：`scripts/health-check.sh`（在容器内探测 8080–8085 的 `/actuator/health`）。
-业务服务默认不发布宿主机端口（SAD 15.4），本机只暴露 `80 / 3306 / 6379 / 5672 / 8848 / 9090`。
+业务服务默认不发布宿主机端口（SAD 15.4），本机只暴露 `80 / 3306 / 6379 / 5672 / 8848 / 9090 / 3000`。
+可观测性：Prometheus `http://localhost:9090`、Grafana `http://localhost:3000`（口令由 `GRAFANA_ADMIN_PASSWORD` 注入，预置数据源与「AI ShortLink · 运行总览」仪表盘）。
 数据库账号：`aislp_user` / `aislp_link` / `aislp_analytics` / `aislp_ai`（口令由 `MYSQL_APP_PASSWORD` 注入）。
 
 前端单独开发（后端已在跑）：

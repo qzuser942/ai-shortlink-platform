@@ -52,6 +52,7 @@
 | 5672 / 15672 | RabbitMQ / 控制台 | 是 | `RABBITMQ_HOST_PORT` / `RABBITMQ_CONSOLE_PORT` |
 | 8848 / 9848 | Nacos HTTP / gRPC | 是 | `NACOS_HOST_PORT` / `NACOS_GRPC_PORT` |
 | 9090 | Prometheus | 是 | `PROMETHEUS_HOST_PORT` |
+| 3000 | Grafana | 是 | `GRAFANA_HOST_PORT` |
 | 8080–8085 | 6 个业务服务 | **否**（SAD 15.4：业务服务不直接暴露宿主机端口，统一经 Nginx） | — |
 
 > 端口被占用时：先改 `.env` 中的 `*_HOST_PORT`，再 `scripts/stop.sh && scripts/start.sh`。**8080–8085 不可改**，它们只存在于容器网络内。
@@ -154,6 +155,9 @@ ai-shortlink-platform/
 | `NACOS_HOST_PORT` / `NACOS_GRPC_PORT` | Nacos 宿主端口 | nacos 容器 | 否 | `8848` / `9848` |
 | `NGINX_HOST_PORT` | 入口端口 | nginx | 否 | `80` |
 | `PROMETHEUS_HOST_PORT` | 监控端口 | prometheus | 否 | `9090` |
+| `GRAFANA_HOST_PORT` | 可视化端口 | grafana | 否 | `3000` |
+| `GRAFANA_ADMIN_USER` | Grafana 管理员用户名 | grafana | 否 | `admin` |
+| `GRAFANA_ADMIN_PASSWORD` | Grafana 管理员口令，**自行设置** | grafana | **是** | `<自行设置>` |
 | `JWT_SECRET` ★ | JWT 签名密钥，**≥32 字节**，gateway 与 user 必须一致 | gateway / user | 是 | `dev-jwt-secret-2026-4f8b2c9d1e6a7b3f5c0d9e2a` |
 | `SERVICE_TOKEN` ★ | 内部接口 `X-Service-Token`，**六个服务必须一致** | 全部 | 是 | `dev-service-token-2026-8a2f4c6e1b3d5a7c` |
 | `SHORTLINK_BASE_URL` | 生成短链时的域名前缀 | link / redirect | 是 | 本地 `http://localhost`；线上 `https://s.example.com` |
@@ -215,6 +219,9 @@ NACOS_GRPC_PORT=9848
 NACOS_ADDR=127.0.0.1:8848
 NGINX_HOST_PORT=80
 PROMETHEUS_HOST_PORT=9090
+GRAFANA_HOST_PORT=3000
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=<自行设置强口令>
 JWT_SECRET=$(gen)
 SERVICE_TOKEN=$(gen)
 SHORTLINK_BASE_URL=http://localhost
@@ -434,6 +441,7 @@ scripts/smoke-test.sh
 | 入口 | `curl -I http://localhost` | `HTTP/1.1 200` |
 | 跳转入口 | `curl -i -H 'Host: s.aislp.local' http://localhost/<短码>` | `302` + `Location` |
 | 监控 | `curl -s http://localhost:9090/-/healthy` | `Prometheus Server is Healthy.` |
+| 可视化 | `curl -s http://localhost:3000/api/health` | `{"database":"ok"}`；登录后可看到预置数据源 `Prometheus` 与仪表盘「AI ShortLink · 运行总览」 |
 
 ### 6.3 验证清单
 
